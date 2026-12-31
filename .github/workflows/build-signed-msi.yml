@@ -126,6 +126,7 @@ jobs:
 
       - name: Verify Authenticode signature and run Defender scan
         if: steps.precheck.outputs.should_run == 'true'
+        timeout-minutes: 12
         shell: pwsh
         run: |
           Start-Transcript -Path out/verify-step.log -Force | Out-Null

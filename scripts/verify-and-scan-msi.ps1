@@ -151,16 +151,20 @@ $ImportedToRoot = $false
 
 try {
   if (-not (Test-Path -LiteralPath $RootStorePath)) {
+    Write-Host "MARK: trusting public cert via certutil"
     & certutil.exe -user -addstore -f Root $ResolvedCert | Out-Null
+    Write-Host "MARK: certutil done exit $LASTEXITCODE"
     if ($LASTEXITCODE -ne 0) { throw "certutil failed to trust public certificate in CurrentUser Root (exit $LASTEXITCODE)" }
     $ImportedToRoot = $true
     Write-Host "Temporarily trusted public certificate $($PublicCert.Thumbprint) in Cert:\CurrentUser\Root"
   }
 
+  Write-Host "MARK: verifying MSI signature"
   $MsiVerify = Invoke-VerifyTarget -TargetPath $ResolvedMsi -SignToolPath $SignToolPath -ExpectedThumbprint $ExpectedThumbprint
   $MsiSha256 = Get-FileSha256Lower $ResolvedMsi
   $MsiSize = [int64](Get-Item -LiteralPath $ResolvedMsi).Length
 
+  Write-Host "MARK: MSI verify done status=$($MsiVerify.authenticode_status) signtool=$($MsiVerify.signtool_verify_exit)"
   $ResolvedClient = (Resolve-Path -LiteralPath $ClientExePath).Path
   $ClientVerify = Invoke-VerifyTarget -TargetPath $ResolvedClient -SignToolPath $SignToolPath -ExpectedThumbprint $ExpectedThumbprint
   $ClientVerifyResult = [ordered]@{
@@ -177,8 +181,10 @@ try {
     signtool_verify_output  = $ClientVerify.signtool_verify_output
   }
 
+  Write-Host "MARK: client verify done status=$($ClientVerify.authenticode_status) signtool=$($ClientVerify.signtool_verify_exit)"
   # Run Microsoft Defender (MpCmdRun.exe)
   $MpCmdRun = Find-MpCmdRun
+  Write-Host "MARK: MpCmdRun=$MpCmdRun"
   if ($MpCmdRun) {
     $EngineVersion = $null
     try {
@@ -190,6 +196,7 @@ try {
       $EngineVersion = $null
     }
 
+    Write-Host "MARK: starting Defender scan"
     Write-Host "Running Microsoft Defender scan via $MpCmdRun (300s cap)..."
     $mpOutFile = Join-Path $TempDir "defender-out.txt"
     $mpErrFile = Join-Path $TempDir "defender-err.txt"
@@ -200,6 +207,7 @@ try {
     } else {
       $mpExit = $mpProc.ExitCode
     }
+    Write-Host "MARK: Defender finished exit $mpExit"
     $mpOut = (((Get-Content -LiteralPath $mpOutFile -Raw -ErrorAction SilentlyContinue) + "`n" + (Get-Content -LiteralPath $mpErrFile -Raw -ErrorAction SilentlyContinue)) | Out-String).Trim()
 
     $scanStatus = if ($mpExit -eq 0) {
@@ -256,6 +264,7 @@ try {
     defender_scan  = $DefenderScan
   }
 
+  Write-Host "MARK: writing report"
   $OutJsonAbs = [IO.Path]::GetFullPath($OutJson)
   Write-Utf8NoBom -Path $OutJsonAbs -Content ($Result | ConvertTo-Json -Depth 6)
   Write-Host "Wrote verification & scan report to $OutJsonAbs"
