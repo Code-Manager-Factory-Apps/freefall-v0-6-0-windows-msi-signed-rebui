@@ -83,12 +83,21 @@ jobs:
           New-Item -ItemType Directory -Force -Path out | Out-Null
           python scripts/validate_inputs.py --root . --json out/input-validation.json
 
+      - name: Map upstream checkout to short path C:\u (WiX MAX_PATH)
+        if: steps.precheck.outputs.should_run == 'true'
+        shell: pwsh
+        run: |
+          $src = Join-Path (Get-Location).Path 'upstream-freefall'
+          if (Test-Path -LiteralPath C:\u) { (Get-Item -LiteralPath C:\u).Delete() }
+          New-Item -ItemType Junction -Path C:\u -Target $src | Out-Null
+          Write-Host "Junction C:\u -> $src"
+
       - name: Build and self-sign MSI
         if: steps.precheck.outputs.should_run == 'true'
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path out | Out-Null
-          & ./scripts/build-and-sign-msi.ps1 -UpstreamDir upstream-freefall -OutDir out -Version 0.6.0
+          & ./scripts/build-and-sign-msi.ps1 -UpstreamDir 'C:\u' -OutDir out -Version 0.6.0
 
       - name: Verify Authenticode signature and run Defender scan
         if: steps.precheck.outputs.should_run == 'true'
