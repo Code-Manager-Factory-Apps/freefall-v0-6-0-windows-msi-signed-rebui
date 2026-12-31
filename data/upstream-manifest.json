@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "upstream": {
+    "repo": "https://github.com/walidboulanouar/freefall",
+    "tag": "v0.6.0",
+    "commit_sha": "fa158a33c32015ba89e0bc81e23e38678ca09824",
+    "msi_filename": "Freefall-windows-x64.msi",
+    "msi_size_bytes": 32535026,
+    "msi_sha256": "6795e48baee6554bd25886a5c4e91b0bb867da5b51d295b5095bde0b54660b4a"
+  },
+  "toolchain": {
+    "rust": "1.98.1",
+    "host_python": "3.13",
+    "embedded_python": "3.13.17",
+    "embedded_python_sha256": "9e35319bffedab8b36ad44d8f377cb4f1733bcec257a0b6d04d94f01486ddb38",
+    "wix": "5.0.2",
+    "upgrade_code": "{8CE23E8A-4ACA-422D-93C7-FC73103F1D20}"
+  },
+  "actions": {
+    "actions/checkout": "3d3c42e5aac5ba805825da76410c181273ba90b1",
+    "actions/setup-python": "6d4fd22b20465ccc0f7354476588e8df7c9ca0e0",
+    "actions/upload-artifact": "cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+    "actions/download-artifact": "9000827ccba6bdab643e8b6fd33ac0654aef8333"
+  },
+  "release": {
+    "tag": "v0.6.0-signed",
+    "assets": [
+      "Freefall-windows-x64.msi",
+      "Freefall-v0.6.0-SelfSigned.cer",
+      "Freefall-v0.6.0-SelfSigned.pem",
+      "SHA256SUMS.txt",
+      "INSTALL-CERTIFICATE-GUIDE.md",
+      "evidence-bundle.json"
+    ]
+  }
+}
