@@ -160,16 +160,39 @@ jobs:
 
       - name: Compare signed MSI contents against upstream v0.6.0
         if: steps.precheck.outputs.should_run == 'true'
+        timeout-minutes: 10
         shell: pwsh
         env:
           UPSTREAM_MSI_URL: https://github.com/walidboulanouar/freefall/releases/download/v0.6.0/Freefall-windows-x64.msi
           UPSTREAM_SHA256: 6795e48baee6554bd25886a5c4e91b0bb867da5b51d295b5095bde0b54660b4a
         run: |
-          & ./scripts/compare-msi-contents.ps1 `
-            -SignedMsi out/Freefall-windows-x64.msi `
-            -UpstreamMsiUrl $env:UPSTREAM_MSI_URL `
-            -UpstreamSha256 $env:UPSTREAM_SHA256 `
-            -OutJson out/content-diff.json
+          Start-Transcript -Path out/compare-step.log -Force | Out-Null
+          $rc = 0
+          try {
+            & ./scripts/compare-msi-contents.ps1 `
+              -SignedMsi out/Freefall-windows-x64.msi `
+              -UpstreamMsiUrl $env:UPSTREAM_MSI_URL `
+              -UpstreamSha256 $env:UPSTREAM_SHA256 `
+              -OutJson out/content-diff.json
+            if ($LASTEXITCODE -ne $null) { $rc = $LASTEXITCODE }
+          } catch {
+            $rc = 1
+            Write-Host ($_ | Out-String)
+          }
+          try { Stop-Transcript | Out-Null } catch {}
+          if ($rc -ne 0) { exit $rc }
+
+      - name: Report compare failure tail
+        if: failure() && steps.precheck.outputs.should_run == 'true'
+        shell: pwsh
+        run: |
+          if (Test-Path out/compare-step.log) {
+            $lines = Get-Content out/compare-step.log
+            $msg = (@($lines | Where-Object { $_ -match 'status=|MSI content|Exception|Error|error|fail|mismatch|Wrote' } | Select-Object -Last 15) + '---TAIL---' + @($lines | Select-Object -Last 8)) -join "`n"
+            $msg = $msg -replace '%','%25' -replace "`r?`n",'%0A'
+            if ($msg.Length -gt 3600) { $msg = $msg.Substring($msg.Length - 3600) }
+            Write-Host "::error title=CompareLogTail::$msg"
+          } else { Write-Host "::error title=CompareLogMissing::no compare transcript" }
 
       - name: Upload signed MSI and Windows verification artifacts
         if: steps.precheck.outputs.should_run == 'true'
