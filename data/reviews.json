@@ -1,0 +1,70 @@
+{
+  "schema_version": 1,
+  "reviewed_at": "2026-12-31T14:47:00Z",
+  "reviews": [
+    {
+      "id": "security-auditor",
+      "name": "Security Auditor",
+      "role": "Security audit",
+      "report_path": "reviews/security-auditor.md",
+      "verdict": "CONDITIONAL",
+      "summary": "Pinned inputs and step-scoped VT credentials are positive controls. The automatic privileged publish job can clobber public release assets and push evidence to main; private-key cleanup is best-effort.",
+      "scope_files": [".github/workflows/build-signed-msi.yml", "scripts/build-and-sign-msi.ps1", "scripts/verify-and-scan-msi.ps1", "scripts/compare-msi-contents.ps1", "scripts/validate_inputs.py", "scripts/vt_hash_lookup.py", "scripts/check_secret_hygiene.py", "scripts/render_evidence_bundle.py", "scripts/acceptance_gate.py", "scripts/run_release_pipeline.py", "data/upstream-manifest.json", "shared/dom.js", "shared/format.js", "shared/data-loader.js", "features/downloads/downloads.js", "features/trust-guide/trust-guide.js", "features/evidence/evidence.js", "features/reviews/reviews.js", "docs/INSTALL-CERTIFICATE-GUIDE.md"],
+      "categories": [
+        {"category":"malware/trojan logic","status":"assessed","notes":"No hidden payload behavior identified in repository tooling; build invokes pinned upstream packaging scripts."},
+        {"category":"supply-chain tampering","status":"assessed","notes":"Upstream and action revisions are pinned; mutable privileged release publication is a finding."},
+        {"category":"credential exfiltration","status":"assessed","notes":"VT key is step-scoped; signing cleanup errors are suppressed and not evidenced."},
+        {"category":"prompt injection","status":"assessed","notes":"JSON and UI strings are treated as data; no prompt-driven command execution found."},
+        {"category":"privacy/data breach","status":"assessed","notes":"Public certificate/evidence are expected; no intentional private-key publication found."},
+        {"category":"unnecessary network or shell commands","status":"assessed","notes":"Network operations align with build, timestamp, scan, and release functions; publish permissions have elevated impact."}
+      ],
+      "findings": [
+        {"severity":"high","location":".github/workflows/build-signed-msi.yml:254-266, 279-301, 373-389","description":"The automatic publish job has contents:write, persists checkout credentials, clobbers assets on a fixed public release tag, and pushes evidence directly to main. A compromised run can replace the installer and evidence.","recommendation":"Require protected-environment approval for publication, separate artifact build from branch-write credentials, and restrict release-tag mutation."},
+        {"severity":"medium","location":"scripts/build-and-sign-msi.ps1:357-375","description":"Private-key/PFX cleanup suppresses removal errors, so a successful build gives no evidence that runner signing material was removed.","recommendation":"Record cleanup outcome, fail on failed key removal, and use an ephemeral runner."}
+      ]
+    },
+    {
+      "id": "code-reviewer",
+      "name": "Code Reviewer",
+      "role": "Code and pipeline review",
+      "report_path": "reviews/code-reviewer.md",
+      "verdict": "CHANGES REQUIRED",
+      "summary": "The workflow does not verify the client executable that the build script signs, and input validation does not bind workflow action references to the pinned manifest. The generated checksum list also lacks an independent provenance anchor.",
+      "scope_files": [".github/workflows/build-signed-msi.yml", "scripts/build-and-sign-msi.ps1", "scripts/verify-and-scan-msi.ps1", "scripts/compare-msi-contents.ps1", "scripts/validate_inputs.py", "scripts/vt_hash_lookup.py", "scripts/check_secret_hygiene.py", "scripts/render_evidence_bundle.py", "scripts/acceptance_gate.py", "scripts/run_release_pipeline.py", "data/upstream-manifest.json", "shared/dom.js", "shared/format.js", "shared/data-loader.js", "features/downloads/downloads.js", "features/trust-guide/trust-guide.js", "features/evidence/evidence.js", "features/reviews/reviews.js", "docs/INSTALL-CERTIFICATE-GUIDE.md"],
+      "categories": [
+        {"category":"malware/trojan logic","status":"assessed","notes":"No extra payload injection found; installer file-parity checks are present."},
+        {"category":"supply-chain tampering","status":"assessed","notes":"Upstream and action pins are present; same-run checksums do not independently establish provenance."},
+        {"category":"credential exfiltration","status":"assessed","notes":"No unexpected credential transmission found; pre-release hygiene check passed."},
+        {"category":"prompt injection","status":"assessed","notes":"DOM utilities render untrusted values as text rather than HTML."},
+        {"category":"privacy/data breach","status":"assessed","notes":"Evidence is build metadata; no user telemetry or personal-data collection found."},
+        {"category":"unnecessary network or shell commands","status":"assessed","notes":"Calls are tied to pipeline operations; the client verification parameter is not wired."}
+      ],
+      "findings": [
+        {"severity":"high","location":"scripts/build-and-sign-msi.ps1:279-280; .github/workflows/build-signed-msi.yml:92-99; scripts/verify-and-scan-msi.ps1:10-22","description":"The client executable is signed, and the verifier supports -ClientExePath, but the workflow omits that argument. The client signature is absent from verification evidence.","recommendation":"Export the signed client from the Windows job, pass it to the verifier, and fail if its expected verification is missing."},
+        {"severity":"medium","location":"scripts/validate_inputs.py:23-28, 103-112; .github/workflows/build-signed-msi.yml:27, 53, 75, 116, 151","description":"The validator checks action hashes in the JSON manifest but does not compare the workflow's actual uses references against those pins, so workflow-only pin drift is not blocked.","recommendation":"Validate every workflow action reference against the manifest and require full SHA pins."},
+        {"severity":"medium","location":"scripts/render_evidence_bundle.py:88-100; .github/workflows/build-signed-msi.yml:303-335, 358-370","description":"SHA256SUMS is generated from same-run files and uploaded to the same mutable release; the live download comparison establishes transfer integrity, not independent provenance.","recommendation":"Label the checksum accordingly and include a separate upstream comparison and provenance result."}
+      ]
+    },
+    {
+      "id": "red-team-review",
+      "name": "Adversarial Red-Team Review",
+      "role": "Adversarial trust and release review",
+      "report_path": "reviews/red-team-review.md",
+      "verdict": "NOT READY FOR UNQUALIFIED PUBLIC RELEASE",
+      "summary": "A user can be induced to trust a substituted root certificate if certificate identity is not checked out of band. The release tag is mutable and the automatic publish job can replace assets while using write-capable credentials.",
+      "scope_files": [".github/workflows/build-signed-msi.yml", "scripts/build-and-sign-msi.ps1", "scripts/verify-and-scan-msi.ps1", "scripts/compare-msi-contents.ps1", "scripts/validate_inputs.py", "scripts/vt_hash_lookup.py", "scripts/check_secret_hygiene.py", "scripts/render_evidence_bundle.py", "scripts/acceptance_gate.py", "scripts/run_release_pipeline.py", "data/upstream-manifest.json", "shared/dom.js", "shared/format.js", "shared/data-loader.js", "features/downloads/downloads.js", "features/trust-guide/trust-guide.js", "features/evidence/evidence.js", "features/reviews/reviews.js", "docs/INSTALL-CERTIFICATE-GUIDE.md"],
+      "categories": [
+        {"category":"malware/trojan logic","status":"assessed","notes":"No hidden payload behavior found; release substitution is the primary malicious-payload path identified."},
+        {"category":"supply-chain tampering","status":"assessed","notes":"Pinned inputs reduce drift, but mutable publication and same-run comparison leave substitution risk."},
+        {"category":"credential exfiltration","status":"assessed","notes":"VT key is scoped to the lookup step; publish token is present in the release job by design."},
+        {"category":"prompt injection","status":"assessed","notes":"Repository strings are treated as data; upstream build script trust relies on its pinned commit."},
+        {"category":"privacy/data breach","status":"assessed","notes":"No intentional private-key publication found; substituted root certificate trust is a user-impact path."},
+        {"category":"unnecessary network or shell commands","status":"assessed","notes":"Network operations are mostly task-related; timestamp services use plain HTTP and can disrupt timestamping."}
+      ],
+      "findings": [
+        {"severity":"high","location":"docs/INSTALL-CERTIFICATE-GUIDE.md:29-45, 49-62, 66-74","description":"The guide asks users to add a self-signed certificate to Root before verifying the MSI and does not make out-of-band fingerprint verification a prerequisite. If the release source is replaced, the attacker can replace both certificate and displayed evidence so the MSI signature appears valid.","recommendation":"Require thumbprint verification through an independent channel, explain the breadth of Root trust, and publish a detached fingerprint reference."},
+        {"severity":"high","location":".github/workflows/build-signed-msi.yml:254-266, 279-301, 373-389","description":"The automatic publish job can overwrite canonical release assets and push to main with a persisted write-capable token; same-run hash comparison does not guard later substitution.","recommendation":"Protect release/tag mutation with environment approval, make published tags immutable, and separate build artifacts from branch-write credentials."}
+      ]
+    }
+  ]
+}
