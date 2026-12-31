@@ -87,20 +87,32 @@ jobs:
         if: steps.precheck.outputs.should_run == 'true'
         shell: pwsh
         run: |
-          $ErrorActionPreference = 'Stop'
           New-Item -ItemType Directory -Force -Path out | Out-Null
-          Start-Transcript -Path out/build-step.log -Force | Out-Null
+          $log = @()
+          $rc = 0
           try {
-            & ./scripts/build-and-sign-msi.ps1 -UpstreamDir upstream-freefall -OutDir out -Version 0.6.0
-            if ($LASTEXITCODE -ne $null -and $LASTEXITCODE -ne 0) { throw "build-and-sign-msi.ps1 exited $LASTEXITCODE" }
+            $log = @(& ./scripts/build-and-sign-msi.ps1 -UpstreamDir upstream-freefall -OutDir out -Version 0.6.0 *>&1 | ForEach-Object { "$_" })
+            $rc = $LASTEXITCODE
           } catch {
-            try { Stop-Transcript | Out-Null } catch {}
-            $tail = ''
-            if (Test-Path out/build-step.log) { $tail = (Get-Content out/build-step.log -Tail 80 -Raw) }
-            $enc = ($tail + "`n" + ($_ | Out-String)) -replace '%','%25' -replace "`r?`n",'%0A'
-            if ($enc.Length -gt 30000) { $enc = $enc.Substring($enc.Length - 30000) }
-            Write-Host "::error title=BuildAndSignMSI::$enc"
-            throw
+            $rc = 1
+            $log += ($_ | Out-String)
+            $log += ($Error | Out-String)
+          }
+          $log | Set-Content -Path out/build-step.log -Encoding utf8
+          ($log | Select-Object -Last 200) | ForEach-Object { Write-Host $_ }
+          if ($rc -ne 0) { exit 1 }
+
+      - name: Report build failure tail
+        if: failure() && steps.precheck.outputs.should_run == 'true'
+        shell: pwsh
+        run: |
+          if (Test-Path out/build-step.log) {
+            $lines = Get-Content out/build-step.log -Tail 25
+            $enc = ($lines -join "`n") -replace '%','%25' -replace "`r?`n",'%0A'
+            if ($enc.Length -gt 4000) { $enc = $enc.Substring($enc.Length - 4000) }
+            Write-Host "::error title=BuildLogTail::$enc"
+          } else {
+            Write-Host "::error title=BuildLogMissing::out/build-step.log was not created"
           }
 
       - name: Verify Authenticode signature and run Defender scan

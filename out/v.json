@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-12-31T16:41:07.281486+00:00",
+  "status": "PASS",
+  "checks": [
+    {
+      "check": "required_files",
+      "status": "PASS",
+      "detail": "all required files present"
+    },
+    {
+      "check": "workflow_action_pins",
+      "status": "PASS",
+      "detail": "all 11 workflow action references match manifest 40-char SHA pins with zero run: expression interpolation"
+    },
+    {
+      "check": "upstream_pins",
+      "status": "PASS",
+      "detail": "upstream and action pins match"
+    },
+    {
+      "check": "manifest_digest_shape",
+      "status": "PASS",
+      "detail": "MSI SHA-256 is valid"
+    },
+    {
+      "check": "data/evidence.json",
+      "status": "PASS",
+      "detail": "schema valid"
+    },
+    {
+      "check": "data/reviews.json",
+      "status": "PASS",
+      "detail": "schema valid"
+    },
+    {
+      "check": "symlinks",
+      "status": "PASS",
+      "detail": "no symlinks found"
+    }
+  ],
+  "errors": []
+}
