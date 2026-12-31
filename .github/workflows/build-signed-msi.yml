@@ -92,7 +92,7 @@ jobs:
           Start-Transcript -Path out/build-step.log -Force | Out-Null
           $rc = 0
           try {
-            & ./scripts/build-and-sign-msi.ps1 -UpstreamDir upstream-freefall -OutDir out -Version 0.6.0
+            & ./scripts/build-and-sign-msi.ps1 -UpstreamDir upstream-freefall -OutDir out -Version 0.6.0 2>&1 | Tee-Object -FilePath out/build-stderr.log | ForEach-Object { Write-Host "$_" }
             if ($LASTEXITCODE -ne $null) { $rc = $LASTEXITCODE }
           } catch {
             $rc = 1
@@ -106,10 +106,12 @@ jobs:
         if: failure() && steps.precheck.outputs.should_run == 'true'
         shell: pwsh
         run: |
-          if (Test-Path out/build-step.log) {
-            $raw = Get-Content out/build-step.log -Raw
+          $raw = ''
+          if (Test-Path out/build-stderr.log) { $raw = Get-Content out/build-stderr.log -Raw }
+          if (-not $raw -and (Test-Path out/build-step.log)) { $raw = Get-Content out/build-step.log -Raw }
+          if ($raw) {
             $enc = $raw -replace '%','%25' -replace "`r?`n",'%0A'
-            if ($enc.Length -gt 5000) { $enc = $enc.Substring($enc.Length - 5000) }
+            if ($enc.Length -gt 6000) { $enc = $enc.Substring($enc.Length - 6000) }
             Write-Host "::error title=BuildLogTail::$enc"
           } else {
             Write-Host "::error title=BuildLogMissing::out/build-step.log was not created"
