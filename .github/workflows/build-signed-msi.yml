@@ -126,7 +126,7 @@ jobs:
 
       - name: Verify Authenticode signature and run Defender scan
         if: steps.precheck.outputs.should_run == 'true'
-        timeout-minutes: 12
+        timeout-minutes: 6
         shell: pwsh
         run: |
           Start-Transcript -Path out/verify-step.log -Force | Out-Null
@@ -144,6 +144,19 @@ jobs:
           }
           try { Stop-Transcript | Out-Null } catch {}
           if ($rc -ne 0) { exit $rc }
+
+      - name: Report verify failure tail
+        if: failure() && steps.precheck.outputs.should_run == 'true'
+        shell: pwsh
+        run: |
+          if (Test-Path out/verify-step.log) {
+            $lines = Get-Content out/verify-step.log
+            $marks = @($lines | Where-Object { $_ -match 'MARK|error|Error|Exception|Exception|fail' } | Select-Object -Last 15)
+            $tail = @($lines | Select-Object -Last 8)
+            $msg = (($marks + '---TAIL---' + $tail) -join "`n") -replace '%','%25' -replace "`r?`n",'%0A'
+            if ($msg.Length -gt 3600) { $msg = $msg.Substring($msg.Length - 3600) }
+            Write-Host "::error title=VerifyLogTail::$msg"
+          } else { Write-Host "::error title=VerifyLogMissing::no verify transcript" }
 
       - name: Compare signed MSI contents against upstream v0.6.0
         if: steps.precheck.outputs.should_run == 'true'
