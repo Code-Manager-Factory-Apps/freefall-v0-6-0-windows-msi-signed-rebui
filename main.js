@@ -17,6 +17,30 @@ function renderFatalError(bannerEl, message) {
   );
 }
 
+function syncHeaderState(evidence) {
+  const titleEl = document.getElementById('portal-title');
+  const subtitleEl = document.getElementById('portal-subtitle');
+  const release = evidence?.release ?? {};
+  const isVerified = release.msi_verified === true && typeof release.msi_url === 'string' && release.msi_url.trim().length > 0;
+  const status = evidence?.msi_release_status ?? (isVerified ? 'published' : 'pending_workflow');
+
+  if (isVerified) {
+    document.title = 'Freefall v0.6.0 — Signed Windows MSI & Security Evidence';
+    if (titleEl) titleEl.textContent = 'Freefall v0.6.0 Signed Windows Installer';
+    if (subtitleEl) {
+      subtitleEl.textContent = 'Verified 1:1 rebuild of upstream walidboulanouar/freefall tag v0.6.0 (commit fa158a3), Authenticode-signed with a self-signed certificate and backed by post-build scan and review evidence.';
+    }
+    return;
+  }
+
+  const stateTag = status === 'blocked_no_gh_auth' ? 'Release Blocked' : 'Build Pending';
+  document.title = `Freefall v0.6.0 — Windows MSI Verification Portal (${stateTag})`;
+  if (titleEl) titleEl.textContent = `Freefall v0.6.0 Windows MSI Verification Portal (${stateTag})`;
+  if (subtitleEl) {
+    subtitleEl.textContent = 'No signed Windows MSI has been built or published yet for upstream walidboulanouar/freefall tag v0.6.0 (commit fa158a3). Downloads, certificates, and post-build security evidence remain withheld until the Windows signing workflow succeeds and passes strict verification.';
+  }
+}
+
 async function initPortal() {
   const bannerEl = document.getElementById('gate-banner');
   const downloadsEl = document.getElementById('section-downloads');
@@ -31,6 +55,7 @@ async function initPortal() {
     renderFatalError(bannerEl, `Unable to load data/evidence.json: ${data.errors.evidence}`);
   }
 
+  syncHeaderState(data.evidence);
   renderDownloads(downloadsEl, data, { banner: bannerEl });
   renderTrustGuide(trustGuideEl, data);
   renderEvidence(evidenceEl, data);

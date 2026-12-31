@@ -27,7 +27,7 @@ function makeCodeBlock(codeText, copyLabel) {
 
 function makeCertField(label, value, copyable = false) {
   const hasValue = Boolean(value && String(value).trim());
-  const display = hasValue ? String(value) : 'Pending Windows signing run';
+  const display = hasValue ? String(value) : 'Unknown (pending Windows signing run)';
   return [
     el('dt', { text: label }),
     el('dd', {}, [
@@ -35,6 +35,16 @@ function makeCertField(label, value, copyable = false) {
       copyable && hasValue ? [' ', copyButton(display, `Copy ${label}`)] : null,
     ]),
   ];
+}
+
+function makeDisabledCertFile(filename) {
+  return el('button', {
+    type: 'button',
+    className: 'copy-button',
+    disabled: true,
+    'aria-disabled': 'true',
+    text: `${filename} (Unavailable — pending signing run)`,
+  });
 }
 
 /** Render the Windows GUI and PowerShell certificate trust guide with live metadata. */
@@ -47,44 +57,57 @@ export function renderTrustGuide(container, data) {
   const release = evidence?.release ?? {};
 
   const cerFilename = 'Freefall-v0.6.0-SelfSigned.cer';
+  const pemFilename = 'Freefall-v0.6.0-SelfSigned.pem';
   const msiFilename = release.msi_filename || 'Freefall-windows-x64.msi';
-  const cerUrl = safeUrl(release.cert_cer_url) || safeUrl(cert.public_cer_path);
-  const pemUrl = safeUrl(release.cert_pem_url) || safeUrl(cert.public_pem_path);
-  const hasCertMetadata = Boolean(cert.thumbprint_sha1 || cert.sha256_fingerprint || cert.subject);
+  const hasCertMetadata = Boolean(cert.thumbprint_sha1 && cert.sha256_fingerprint && cert.subject);
+  const filesPublished = cert.files_published === true && hasCertMetadata;
+  const cerUrl = safeUrl(release.cert_cer_url) || (filesPublished ? safeUrl(cert.public_cer_path) : null);
+  const pemUrl = safeUrl(release.cert_pem_url) || (filesPublished ? safeUrl(cert.public_pem_path) : null);
 
   container.append(
     el('p', { className: 'section-kicker', text: 'Certificate Trust Guide' }),
-    el('h2', { text: 'Install the Self-Signed Public Certificate First' }),
+    el('h2', { text: 'Verify Signer Fingerprint & Install Public Certificate' }),
     el('p', {
       className: 'section-intro',
-      text: 'Because this MSI is signed with a self-signed Authenticode certificate instead of a paid commercial CA, Windows will not trust it until you import the public .cer file. Never import a .pfx, .p12, or private key.',
+      text: 'Because this MSI is signed with a self-signed Authenticode certificate instead of a paid commercial CA, verify the signer SHA-1 thumbprint and SHA-256 fingerprint out of band before trusting the public .cer file. Never import a .pfx, .p12, or private key.',
     }),
   );
 
   const certCard = el('article', { className: 'trust-card' }, [
     el('div', { className: 'section-heading' }, [
       el('div', {}, [
-        el('h3', { text: 'Live Certificate Identity' }),
-        el('p', { text: 'Match this subject and thumbprint when Windows prompts you to confirm trust.' }),
+        el('h3', { text: 'Published Signer Identity & Fingerprints' }),
+        el('p', {
+          text: hasCertMetadata
+            ? 'Cross-check this subject, SHA-1 thumbprint, and SHA-256 fingerprint through an independent channel before approving Windows trust.'
+            : 'No signer fingerprint or public certificate file has been published yet. Both certificate downloads remain disabled until the Windows signing run completes and publishes matching files.',
+        }),
       ]),
       badge(hasCertMetadata ? 'Certificate Recorded' : 'Pending Build', hasCertMetadata ? 'pass' : 'na'),
     ]),
+    !hasCertMetadata
+      ? el('div', { className: 'error-state' }, [
+        el('strong', { text: 'No published signer fingerprint yet: ' }),
+        'Do not import any untrusted certificate file. Once the signed build completes, the verified SHA-1 thumbprint, SHA-256 fingerprint, and public .cer/.pem download links will appear here.',
+      ])
+      : null,
     el('dl', { className: 'data-list' }, [
       ...makeCertField('Subject', cert.subject, true),
       ...makeCertField('Thumbprint (SHA-1)', cert.thumbprint_sha1, true),
       ...makeCertField('Fingerprint (SHA-256)', cert.sha256_fingerprint, true),
-      ...makeCertField('Algorithm', cert.algorithm || 'RSA / SHA-256 Authenticode', false),
+      ...makeCertField('Algorithm', cert.algorithm || 'RSA-4096 / SHA-256', false),
       ...makeCertField('Valid From', cert.not_before ? formatTimestamp(cert.not_before) : '', false),
       ...makeCertField('Valid Until', cert.not_after ? formatTimestamp(cert.not_after) : '', false),
       el('dt', { text: 'Public Cert Files' }),
       el('dd', {}, [
-        cerUrl
-          ? el('a', { href: cerUrl, target: cerUrl.startsWith('http') ? '_blank' : undefined, rel: cerUrl.startsWith('http') ? 'noopener noreferrer' : undefined, text: cerFilename })
-          : el('span', { className: 'mono', text: cert.public_cer_path || cerFilename }),
-        ' · ',
-        pemUrl
-          ? el('a', { href: pemUrl, target: pemUrl.startsWith('http') ? '_blank' : undefined, rel: pemUrl.startsWith('http') ? 'noopener noreferrer' : undefined, text: 'Freefall-v0.6.0-SelfSigned.pem' })
-          : el('span', { className: 'mono', text: cert.public_pem_path || 'Freefall-v0.6.0-SelfSigned.pem' }),
+        el('div', { className: 'filter-bar' }, [
+          cerUrl
+            ? el('a', { className: 'button', href: cerUrl, target: cerUrl.startsWith('http') ? '_blank' : undefined, rel: cerUrl.startsWith('http') ? 'noopener noreferrer' : undefined, text: `Download ${cerFilename}` })
+            : makeDisabledCertFile(cerFilename),
+          pemUrl
+            ? el('a', { className: 'button', href: pemUrl, target: pemUrl.startsWith('http') ? '_blank' : undefined, rel: pemUrl.startsWith('http') ? 'noopener noreferrer' : undefined, text: `Download ${pemFilename}` })
+            : makeDisabledCertFile(pemFilename),
+        ]),
       ]),
     ]),
   ]);

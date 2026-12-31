@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-31T14:45:10.574107+00:00",
+  "generated_at": "2026-12-31T14:57:00+00:00",
   "msi_release_status": "blocked_no_gh_auth",
   "upstream": {
     "repo": "https://github.com/walidboulanouar/freefall",
@@ -22,7 +22,7 @@
     "cert_pem_url": null,
     "sums_url": null,
     "workflow_run_url": null,
-    "blocker_reason": "gh auth status exited 1 (You are not logged into any GitHub hosts); Windows MSI build/sign workflow could not be dispatched from this environment."
+    "blocker_reason": "gh auth status exited 1 (You are not logged into any GitHub hosts); Windows MSI build/sign workflow could not be dispatched from this Linux environment."
   },
   "certificate": {
     "subject": null,
@@ -30,23 +30,27 @@
     "sha256_fingerprint": null,
     "not_before": null,
     "not_after": null,
-    "algorithm": "SHA256RSA (2048-bit)",
-    "public_cer_path": "public-cert/Freefall-v0.6.0-SelfSigned.cer",
-    "public_pem_path": "public-cert/Freefall-v0.6.0-SelfSigned.pem"
+    "algorithm": "RSA-4096 / SHA-256",
+    "public_cer_path": null,
+    "public_pem_path": null,
+    "files_published": false
   },
   "signatures": {
     "msi": {
       "authenticode_status": "not_available",
       "signer_subject": null,
       "thumbprint": null,
-      "timestamped": false,
+      "timestamped": null,
       "get_authenticode_output": "",
       "signtool_verify_exit": null,
       "signtool_verify_output": ""
     },
     "client_exe": {
-      "signed": false,
+      "signed": null,
       "authenticode_status": "not_available",
+      "signer_subject": null,
+      "thumbprint": null,
+      "timestamped": null,
       "get_authenticode_output": "",
       "signtool_verify_exit": null,
       "signtool_verify_output": ""
@@ -54,11 +58,13 @@
   },
   "content_diff": {
     "status": "not_available",
-    "total_files": 2634,
+    "total_files": null,
     "added_files": [],
     "removed_files": [],
     "modified_files": [],
-    "extracted_files": []
+    "extracted_files": [],
+    "client_signing_only_verified": false,
+    "reason": "Rebuilt signed MSI has not been produced yet (blocked_no_gh_auth); extracted MSI listing and PE Authenticode-stripped client parity require a Windows build."
   },
   "scans": [
     {
@@ -66,7 +72,7 @@
       "status": "not_available",
       "engine_version": null,
       "summary": "MpCmdRun.exe requires a Windows runner; workflow blocked on GitHub auth.",
-      "reason": "Linux environment without MpCmdRun.exe; Windows Actions runner not dispatched (blocked_no_gh_auth).",
+      "reason": "Linux environment without MpCmdRun.exe and no rebuilt signed MSI exists yet (blocked_no_gh_auth).",
       "raw_output": "",
       "lookup_url": null
     },
@@ -74,8 +80,8 @@
       "tool": "ClamAV",
       "status": "not_available",
       "engine_version": null,
-      "summary": "clamscan is not installed in this environment.",
-      "reason": "clamscan binary not found on PATH in this Linux environment.",
+      "summary": "clamscan is not installed in this environment and no rebuilt signed MSI exists yet.",
+      "reason": "clamscan binary not found on PATH in this Linux environment; Windows build not dispatched (blocked_no_gh_auth).",
       "raw_output": "",
       "lookup_url": null
     },
@@ -83,16 +89,25 @@
       "tool": "VirusTotal",
       "status": "not_available",
       "engine_version": null,
-      "summary": "VT_API_KEY is not set; no VirusTotal API request was made",
-      "reason": "VT_API_KEY is not set; no VirusTotal API request was made",
+      "summary": "No rebuilt signed MSI exists yet and VT_API_KEY is not set; lookup withheld.",
+      "reason": "Signed MSI has not been built yet (blocked_no_gh_auth) and VT_API_KEY is unset; lookup_url is withheld rather than targeting the upstream MSI hash.",
       "raw_output": "",
-      "lookup_url": "https://www.virustotal.com/gui/file/6795e48baee6554bd25886a5c4e91b0bb867da5b51d295b5095bde0b54660b4a"
+      "lookup_url": null
     }
   ],
   "secret_hygiene": {
     "status": "pass",
-    "files_scanned": 26,
+    "files_scanned": 29,
     "violations": [],
-    "symlinks": []
+    "symlinks": [],
+    "scope_note": "Scanned all 29 local repository/portal files (0 secret violations, 0 symlinks). GitHub Release assets and CI runner logs cannot be inspected until a signed build run executes."
+  },
+  "build_cleanup": {
+    "verified": false,
+    "cert_store_key_removed": null,
+    "temp_workspace_removed": null,
+    "out_dir_private_key_residue_free": null,
+    "reason": "Windows signing job has not executed yet (blocked_no_gh_auth); build-and-sign-msi.ps1 now verifies removal and fails on any residue.",
+    "errors": []
   }
 }

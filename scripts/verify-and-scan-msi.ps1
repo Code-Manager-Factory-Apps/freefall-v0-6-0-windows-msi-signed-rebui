@@ -18,7 +18,8 @@ param(
   [Parameter(Mandatory = $true)]
   [string] $OutJson,
 
-  [string] $ClientExePath = ""
+  [Parameter(Mandatory = $true)]
+  [string] $ClientExePath
 )
 
 $ErrorActionPreference = "Stop"
@@ -109,7 +110,8 @@ function Invoke-VerifyTarget {
   $timestamped = ($null -ne $sig.TimeStamperCertificate)
 
   $thumbMatch = ($signerThumb -eq $ExpectedThumbprint.ToLowerInvariant())
-  $valid = ($sig.Status -eq "Valid") -and ($signToolExit -eq 0) -and $thumbMatch
+  $hasTranscripts = (-not [string]::IsNullOrWhiteSpace($authOut)) -and (-not [string]::IsNullOrWhiteSpace($signToolOut))
+  $valid = ($sig.Status -eq "Valid") -and ($signToolExit -eq 0) -and $thumbMatch -and $hasTranscripts
 
   return [ordered]@{
     valid                   = $valid
@@ -156,30 +158,20 @@ try {
   $MsiSha256 = Get-FileSha256Lower $ResolvedMsi
   $MsiSize = [int64](Get-Item -LiteralPath $ResolvedMsi).Length
 
-  if (-not [string]::IsNullOrWhiteSpace($ClientExePath)) {
-    $ResolvedClient = (Resolve-Path -LiteralPath $ClientExePath).Path
-    $ClientVerify = Invoke-VerifyTarget -TargetPath $ResolvedClient -SignToolPath $SignToolPath -ExpectedThumbprint $ExpectedThumbprint
-    $ClientVerifyResult = [ordered]@{
-      signed                  = $true
-      sha256                  = (Get-FileSha256Lower $ResolvedClient)
-      valid                   = $ClientVerify.valid
-      authenticode_status     = $ClientVerify.authenticode_status
-      signer_subject          = $ClientVerify.signer_subject
-      thumbprint              = $ClientVerify.thumbprint
-      thumbprint_matches_cert = $ClientVerify.thumbprint_matches_cert
-      timestamped             = $ClientVerify.timestamped
-      get_authenticode_output = $ClientVerify.get_authenticode_output
-      signtool_verify_exit    = $ClientVerify.signtool_verify_exit
-      signtool_verify_output  = $ClientVerify.signtool_verify_output
-    }
-  } else {
-    $ClientVerifyResult = [ordered]@{
-      signed                  = $false
-      authenticode_status     = "not_checked"
-      get_authenticode_output = ""
-      signtool_verify_exit    = $null
-      signtool_verify_output  = ""
-    }
+  $ResolvedClient = (Resolve-Path -LiteralPath $ClientExePath).Path
+  $ClientVerify = Invoke-VerifyTarget -TargetPath $ResolvedClient -SignToolPath $SignToolPath -ExpectedThumbprint $ExpectedThumbprint
+  $ClientVerifyResult = [ordered]@{
+    signed                  = $true
+    sha256                  = (Get-FileSha256Lower $ResolvedClient)
+    valid                   = $ClientVerify.valid
+    authenticode_status     = $ClientVerify.authenticode_status
+    signer_subject          = $ClientVerify.signer_subject
+    thumbprint              = $ClientVerify.thumbprint
+    thumbprint_matches_cert = $ClientVerify.thumbprint_matches_cert
+    timestamped             = $ClientVerify.timestamped
+    get_authenticode_output = $ClientVerify.get_authenticode_output
+    signtool_verify_exit    = $ClientVerify.signtool_verify_exit
+    signtool_verify_output  = $ClientVerify.signtool_verify_output
   }
 
   # Run Microsoft Defender (MpCmdRun.exe)
@@ -269,7 +261,10 @@ try {
   }
 } finally {
   if ($ImportedToRoot -and (Test-Path -LiteralPath $RootStorePath)) {
-    Remove-Item -LiteralPath $RootStorePath -Force -ErrorAction SilentlyContinue
-    Write-Host "Removed temporary trust entry from Cert:\CurrentUser\Root."
+    Remove-Item -LiteralPath $RootStorePath -Force -ErrorAction Stop
+    if (Test-Path -LiteralPath $RootStorePath) {
+      throw "Failed to remove temporary trust entry from Cert:\CurrentUser\Root."
+    }
+    Write-Host "Verified removal of temporary trust entry from Cert:\CurrentUser\Root."
   }
 }

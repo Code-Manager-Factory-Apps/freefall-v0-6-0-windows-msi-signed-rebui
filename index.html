@@ -4,15 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
-  <title>Freefall v0.6.0 — Signed Windows MSI &amp; Security Evidence</title>
+  <link rel="icon" href="data:,">
+  <title>Freefall v0.6.0 — Windows MSI Verification Portal</title>
   <link rel="stylesheet" href="style.css">
   <script type="module" src="main.js"></script>
 </head>
 <body>
   <header id="app-header">
     <p class="eyebrow">Freefall v0.6.0 · Windows x64 MSI Verification Portal</p>
-    <h1>Freefall v0.6.0 Signed Windows Installer</h1>
-    <p>One-to-one rebuild of upstream <code>walidboulanouar/freefall</code> tag <code>v0.6.0</code> (commit <code>fa158a3</code>), Authenticode-signed with a self-signed certificate and backed by verifiable build, scan, and adversarial review evidence.</p>
+    <h1 id="portal-title">Freefall v0.6.0 Windows MSI Verification Portal</h1>
+    <p id="portal-subtitle">Verification portal for the 1:1 Windows MSI rebuild of upstream <code>walidboulanouar/freefall</code> tag <code>v0.6.0</code> (commit <code>fa158a3</code>). Installer downloads, signing claims, and certificates remain withheld until post-build verification passes.</p>
     <nav class="filter-bar" aria-label="Portal sections">
       <a class="button" href="#section-downloads">Downloads</a>
       <a class="button" href="#section-trust-guide">Certificate Guide</a>

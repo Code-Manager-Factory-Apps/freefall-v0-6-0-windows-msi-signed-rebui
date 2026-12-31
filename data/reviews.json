@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-31T14:47:00Z",
+  "reviewed_at": "2026-12-31T14:58:00Z",
   "reviews": [
     {
       "id": "security-auditor",
@@ -8,19 +8,18 @@
       "role": "Security audit",
       "report_path": "reviews/security-auditor.md",
       "verdict": "CONDITIONAL",
-      "summary": "Pinned inputs and step-scoped VT credentials are positive controls. The automatic privileged publish job can clobber public release assets and push evidence to main; private-key cleanup is best-effort.",
-      "scope_files": [".github/workflows/build-signed-msi.yml", "scripts/build-and-sign-msi.ps1", "scripts/verify-and-scan-msi.ps1", "scripts/compare-msi-contents.ps1", "scripts/validate_inputs.py", "scripts/vt_hash_lookup.py", "scripts/check_secret_hygiene.py", "scripts/render_evidence_bundle.py", "scripts/acceptance_gate.py", "scripts/run_release_pipeline.py", "data/upstream-manifest.json", "shared/dom.js", "shared/format.js", "shared/data-loader.js", "features/downloads/downloads.js", "features/trust-guide/trust-guide.js", "features/evidence/evidence.js", "features/reviews/reviews.js", "docs/INSTALL-CERTIFICATE-GUIDE.md"],
+      "summary": "All code-level security findings (protected environment release gate, non-persisted credentials, immutable tag guard, verified private-key cleanup failing on residue) are remediated. Final sign-off remains blocked until the Windows build runs and produces post-build scan and cleanup evidence.",
+      "scope_files": [".github/workflows/build-signed-msi.yml", "scripts/build-and-sign-msi.ps1", "scripts/verify-and-scan-msi.ps1", "scripts/compare-msi-contents.ps1", "scripts/validate_inputs.py", "scripts/vt_hash_lookup.py", "scripts/check_secret_hygiene.py", "scripts/render_evidence_bundle.py", "scripts/acceptance_gate.py", "scripts/run_release_pipeline.py", "data/upstream-manifest.json", "data/evidence.json", "index.html", "main.js", "shared/dom.js", "shared/format.js", "shared/data-loader.js", "features/downloads/downloads.js", "features/trust-guide/trust-guide.js", "features/evidence/evidence.js", "features/reviews/reviews.js", "docs/INSTALL-CERTIFICATE-GUIDE.md"],
       "categories": [
-        {"category":"malware/trojan logic","status":"assessed","notes":"No hidden payload behavior identified in repository tooling; build invokes pinned upstream packaging scripts."},
-        {"category":"supply-chain tampering","status":"assessed","notes":"Upstream and action revisions are pinned; mutable privileged release publication is a finding."},
-        {"category":"credential exfiltration","status":"assessed","notes":"VT key is step-scoped; signing cleanup errors are suppressed and not evidenced."},
-        {"category":"prompt injection","status":"assessed","notes":"JSON and UI strings are treated as data; no prompt-driven command execution found."},
-        {"category":"privacy/data breach","status":"assessed","notes":"Public certificate/evidence are expected; no intentional private-key publication found."},
-        {"category":"unnecessary network or shell commands","status":"assessed","notes":"Network operations align with build, timestamp, scan, and release functions; publish permissions have elevated impact."}
+        {"category": "malware/trojan logic", "status": "assessed", "notes": "No hidden payload behavior in tooling; compare-msi-contents.ps1 now verifies PE Authenticode-stripped SHA-256 on freefall-windows.exe. Post-build MSI inspection remains pending."},
+        {"category": "supply-chain tampering", "status": "assessed", "notes": "Upstream commit and workflow action SHAs are pinned and cross-checked by validate_inputs.py; release publication requires protected environment approval and refuses tag clobbering."},
+        {"category": "credential exfiltration", "status": "assessed", "notes": "VT key is step-scoped; private-key/workspace cleanup is verified and fails on residue; persist-credentials: false is set on all checkouts."},
+        {"category": "prompt injection", "status": "assessed", "notes": "Zero workflow run: expression interpolation (enforced by validate_inputs.py); portal renders untrusted strings as text nodes."},
+        {"category": "privacy/data breach", "status": "assessed", "notes": "Unpublished certificate links are disabled; 29 local workspace files pass secret hygiene with 0 violations and 0 symlinks."},
+        {"category": "unnecessary network or shell commands", "status": "assessed", "notes": "Network calls use HTTPS timestampers and serve documented upstream verification, scanning, and live release byte checks."}
       ],
       "findings": [
-        {"severity":"high","location":".github/workflows/build-signed-msi.yml:254-266, 279-301, 373-389","description":"The automatic publish job has contents:write, persists checkout credentials, clobbers assets on a fixed public release tag, and pushes evidence directly to main. A compromised run can replace the installer and evidence.","recommendation":"Require protected-environment approval for publication, separate artifact build from branch-write credentials, and restrict release-tag mutation."},
-        {"severity":"medium","location":"scripts/build-and-sign-msi.ps1:357-375","description":"Private-key/PFX cleanup suppresses removal errors, so a successful build gives no evidence that runner signing material was removed.","recommendation":"Record cleanup outcome, fail on failed key removal, and use an ephemeral runner."}
+        {"severity": "high", "location": "data/evidence.json", "description": "No Windows runner or GitHub authentication (blocked_no_gh_auth) is available in this environment, so no signed MSI, post-build Defender/ClamAV/VirusTotal scan outputs, or executed runner key-cleanup verification exist yet.", "recommendation": "Dispatch .github/workflows/build-signed-msi.yml in an authenticated GitHub Actions environment, scan the produced signed MSI, and re-run acceptance_gate.py --strict and post-build reviews."}
       ]
     },
     {
@@ -28,21 +27,19 @@
       "name": "Code Reviewer",
       "role": "Code and pipeline review",
       "report_path": "reviews/code-reviewer.md",
-      "verdict": "CHANGES REQUIRED",
-      "summary": "The workflow does not verify the client executable that the build script signs, and input validation does not bind workflow action references to the pinned manifest. The generated checksum list also lacks an independent provenance anchor.",
-      "scope_files": [".github/workflows/build-signed-msi.yml", "scripts/build-and-sign-msi.ps1", "scripts/verify-and-scan-msi.ps1", "scripts/compare-msi-contents.ps1", "scripts/validate_inputs.py", "scripts/vt_hash_lookup.py", "scripts/check_secret_hygiene.py", "scripts/render_evidence_bundle.py", "scripts/acceptance_gate.py", "scripts/run_release_pipeline.py", "data/upstream-manifest.json", "shared/dom.js", "shared/format.js", "shared/data-loader.js", "features/downloads/downloads.js", "features/trust-guide/trust-guide.js", "features/evidence/evidence.js", "features/reviews/reviews.js", "docs/INSTALL-CERTIFICATE-GUIDE.md"],
+      "verdict": "CONDITIONAL",
+      "summary": "All prior code findings are fixed: client exe signature verification is wired and enforced, live release GET byte-hashing replaces HEAD checks, workflow action pins are validated against the manifest, PE Authenticode-stripped parity replaces filename exemption, and portal state/formatters/filters are consistent. Execution of the Windows CI build remains pending.",
+      "scope_files": [".github/workflows/build-signed-msi.yml", "scripts/build-and-sign-msi.ps1", "scripts/verify-and-scan-msi.ps1", "scripts/compare-msi-contents.ps1", "scripts/validate_inputs.py", "scripts/vt_hash_lookup.py", "scripts/check_secret_hygiene.py", "scripts/render_evidence_bundle.py", "scripts/acceptance_gate.py", "scripts/run_release_pipeline.py", "data/upstream-manifest.json", "data/evidence.json", "index.html", "main.js", "shared/dom.js", "shared/format.js", "shared/data-loader.js", "features/downloads/downloads.js", "features/trust-guide/trust-guide.js", "features/evidence/evidence.js", "features/reviews/reviews.js", "docs/INSTALL-CERTIFICATE-GUIDE.md"],
       "categories": [
-        {"category":"malware/trojan logic","status":"assessed","notes":"No extra payload injection found; installer file-parity checks are present."},
-        {"category":"supply-chain tampering","status":"assessed","notes":"Upstream and action pins are present; same-run checksums do not independently establish provenance."},
-        {"category":"credential exfiltration","status":"assessed","notes":"No unexpected credential transmission found; pre-release hygiene check passed."},
-        {"category":"prompt injection","status":"assessed","notes":"DOM utilities render untrusted values as text rather than HTML."},
-        {"category":"privacy/data breach","status":"assessed","notes":"Evidence is build metadata; no user telemetry or personal-data collection found."},
-        {"category":"unnecessary network or shell commands","status":"assessed","notes":"Calls are tied to pipeline operations; the client verification parameter is not wired."}
+        {"category": "malware/trojan logic", "status": "assessed", "notes": "No payload injection in checked-in scripts; PE Authenticode-stripped parity catches any non-signature change to freefall-windows.exe."},
+        {"category": "supply-chain tampering", "status": "assessed", "notes": "Workflow action SHA pins are actively enforced by validate_inputs.py; SHA256SUMS.txt is labeled as same-run transfer integrity."},
+        {"category": "credential exfiltration", "status": "assessed", "notes": "No credential leakage found; check_secret_hygiene.py passes across all 29 workspace files."},
+        {"category": "prompt injection", "status": "assessed", "notes": "DOM utilities render values as text nodes and validate_inputs.py rejects run: expression interpolation."},
+        {"category": "privacy/data breach", "status": "assessed", "notes": "No user telemetry or private key publication; unpublished certificate links remain disabled."},
+        {"category": "unnecessary network or shell commands", "status": "assessed", "notes": "All network and shell commands match documented build, verification, scan, and release byte-hashing tasks."}
       ],
       "findings": [
-        {"severity":"high","location":"scripts/build-and-sign-msi.ps1:279-280; .github/workflows/build-signed-msi.yml:92-99; scripts/verify-and-scan-msi.ps1:10-22","description":"The client executable is signed, and the verifier supports -ClientExePath, but the workflow omits that argument. The client signature is absent from verification evidence.","recommendation":"Export the signed client from the Windows job, pass it to the verifier, and fail if its expected verification is missing."},
-        {"severity":"medium","location":"scripts/validate_inputs.py:23-28, 103-112; .github/workflows/build-signed-msi.yml:27, 53, 75, 116, 151","description":"The validator checks action hashes in the JSON manifest but does not compare the workflow's actual uses references against those pins, so workflow-only pin drift is not blocked.","recommendation":"Validate every workflow action reference against the manifest and require full SHA pins."},
-        {"severity":"medium","location":"scripts/render_evidence_bundle.py:88-100; .github/workflows/build-signed-msi.yml:303-335, 358-370","description":"SHA256SUMS is generated from same-run files and uploaded to the same mutable release; the live download comparison establishes transfer integrity, not independent provenance.","recommendation":"Label the checksum accordingly and include a separate upstream comparison and provenance result."}
+        {"severity": "high", "location": "data/evidence.json", "description": "Strict release acceptance remains blocked (blocked_no_gh_auth) because no Windows CI build has run yet to produce real signature transcripts, extracted MSI file listings, and post-build scan artifacts.", "recommendation": "Execute .github/workflows/build-signed-msi.yml on GitHub Actions and re-verify scripts/acceptance_gate.py --root . --strict on the generated release."}
       ]
     },
     {
@@ -50,20 +47,19 @@
       "name": "Adversarial Red-Team Review",
       "role": "Adversarial trust and release review",
       "report_path": "reviews/red-team-review.md",
-      "verdict": "NOT READY FOR UNQUALIFIED PUBLIC RELEASE",
-      "summary": "A user can be induced to trust a substituted root certificate if certificate identity is not checked out of band. The release tag is mutable and the automatic publish job can replace assets while using write-capable credentials.",
-      "scope_files": [".github/workflows/build-signed-msi.yml", "scripts/build-and-sign-msi.ps1", "scripts/verify-and-scan-msi.ps1", "scripts/compare-msi-contents.ps1", "scripts/validate_inputs.py", "scripts/vt_hash_lookup.py", "scripts/check_secret_hygiene.py", "scripts/render_evidence_bundle.py", "scripts/acceptance_gate.py", "scripts/run_release_pipeline.py", "data/upstream-manifest.json", "shared/dom.js", "shared/format.js", "shared/data-loader.js", "features/downloads/downloads.js", "features/trust-guide/trust-guide.js", "features/evidence/evidence.js", "features/reviews/reviews.js", "docs/INSTALL-CERTIFICATE-GUIDE.md"],
+      "verdict": "CONDITIONAL",
+      "summary": "Mutable tag overwrite, client filename-exemption bypass, plain-HTTP timestamping, broken certificate downloads, and unguarded root-trust guidance have been remediated in code. Unqualified public release remains blocked until a signed MSI is built and its signer fingerprint is verified out of band.",
+      "scope_files": [".github/workflows/build-signed-msi.yml", "scripts/build-and-sign-msi.ps1", "scripts/verify-and-scan-msi.ps1", "scripts/compare-msi-contents.ps1", "scripts/validate_inputs.py", "scripts/vt_hash_lookup.py", "scripts/check_secret_hygiene.py", "scripts/render_evidence_bundle.py", "scripts/acceptance_gate.py", "scripts/run_release_pipeline.py", "data/upstream-manifest.json", "data/evidence.json", "index.html", "main.js", "shared/dom.js", "shared/format.js", "shared/data-loader.js", "features/downloads/downloads.js", "features/trust-guide/trust-guide.js", "features/evidence/evidence.js", "features/reviews/reviews.js", "docs/INSTALL-CERTIFICATE-GUIDE.md"],
       "categories": [
-        {"category":"malware/trojan logic","status":"assessed","notes":"No hidden payload behavior found; release substitution is the primary malicious-payload path identified."},
-        {"category":"supply-chain tampering","status":"assessed","notes":"Pinned inputs reduce drift, but mutable publication and same-run comparison leave substitution risk."},
-        {"category":"credential exfiltration","status":"assessed","notes":"VT key is scoped to the lookup step; publish token is present in the release job by design."},
-        {"category":"prompt injection","status":"assessed","notes":"Repository strings are treated as data; upstream build script trust relies on its pinned commit."},
-        {"category":"privacy/data breach","status":"assessed","notes":"No intentional private-key publication found; substituted root certificate trust is a user-impact path."},
-        {"category":"unnecessary network or shell commands","status":"assessed","notes":"Network operations are mostly task-related; timestamp services use plain HTTP and can disrupt timestamping."}
+        {"category": "malware/trojan logic", "status": "assessed", "notes": "Client filename-only exemption is closed via PE Authenticode-stripped SHA-256 comparison; final built MSI still awaits post-build scan and inspection."},
+        {"category": "supply-chain tampering", "status": "assessed", "notes": "Immutable tag guard, protected environment approval, non-persisted checkout credentials, and workflow SHA pin validation reduce substitution risk."},
+        {"category": "credential exfiltration", "status": "assessed", "notes": "Signing keys are masked, verified purged with hard failure on residue, and never exported."},
+        {"category": "prompt injection", "status": "assessed", "notes": "Repository strings are rendered as plain text and never interpolated inside workflow run: blocks."},
+        {"category": "privacy/data breach", "status": "assessed", "notes": "Certificate guide requires out-of-band SHA-1/SHA-256 fingerprint verification before root import; unpublished cert downloads are disabled."},
+        {"category": "unnecessary network or shell commands", "status": "assessed", "notes": "Timestamp servers now use HTTPS; VirusTotal link is withheld rather than pointing to the upstream hash."}
       ],
       "findings": [
-        {"severity":"high","location":"docs/INSTALL-CERTIFICATE-GUIDE.md:29-45, 49-62, 66-74","description":"The guide asks users to add a self-signed certificate to Root before verifying the MSI and does not make out-of-band fingerprint verification a prerequisite. If the release source is replaced, the attacker can replace both certificate and displayed evidence so the MSI signature appears valid.","recommendation":"Require thumbprint verification through an independent channel, explain the breadth of Root trust, and publish a detached fingerprint reference."},
-        {"severity":"high","location":".github/workflows/build-signed-msi.yml:254-266, 279-301, 373-389","description":"The automatic publish job can overwrite canonical release assets and push to main with a persisted write-capable token; same-run hash comparison does not guard later substitution.","recommendation":"Protect release/tag mutation with environment approval, make published tags immutable, and separate build artifacts from branch-write credentials."}
+        {"severity": "high", "location": "data/evidence.json; docs/INSTALL-CERTIFICATE-GUIDE.md", "description": "No signed MSI or published signer fingerprint exists yet (blocked_no_gh_auth), so post-build artifact verification and out-of-band fingerprint cross-checking have not yet been executed.", "recommendation": "After the Windows workflow produces the release, distribute the SHA-1 thumbprint and SHA-256 fingerprint via an independent channel and repeat adversarial review on the released MSI."}
       ]
     }
   ]

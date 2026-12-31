@@ -96,9 +96,51 @@ def main() -> int:
         if not ok:
             errors.append(detail)
 
-    required = ["data/upstream-manifest.json", "scripts/validate_inputs.py", "scripts/vt_hash_lookup.py", "scripts/check_secret_hygiene.py", "scripts/render_evidence_bundle.py"]
+    required = [
+        "data/upstream-manifest.json",
+        ".github/workflows/build-signed-msi.yml",
+        "scripts/validate_inputs.py",
+        "scripts/vt_hash_lookup.py",
+        "scripts/check_secret_hygiene.py",
+        "scripts/render_evidence_bundle.py",
+    ]
     missing = [p for p in required if not (root / p).is_file()]
     record("required_files", not missing, "all required files present" if not missing else "missing: " + ", ".join(missing))
+
+    workflow_path = root / ".github/workflows/build-signed-msi.yml"
+    if workflow_path.is_file():
+        wf_text = workflow_path.read_text(encoding="utf-8")
+        uses_matches = re.findall(r"^\s*(?:-\s*)?uses:\s*([^\s#]+)", wf_text, flags=re.M)
+        wf_errors: list[str] = []
+        if not uses_matches:
+            wf_errors.append("no uses: action references found in workflow")
+        for ref in uses_matches:
+            if "@" not in ref:
+                wf_errors.append(f"unpinned action reference: {ref}")
+                continue
+            action_name, sha = ref.rsplit("@", 1)
+            expected_sha = ACTION_PINS.get(action_name)
+            if not expected_sha:
+                wf_errors.append(f"action not in pinned manifest: {ref}")
+            elif sha != expected_sha:
+                wf_errors.append(f"workflow pin drift for {action_name}: expected {expected_sha}, got {sha}")
+        # Check for expression injection inside run: blocks
+        in_run = False
+        run_indent = 0
+        for lineno, line in enumerate(wf_text.splitlines(), 1):
+            stripped = line.lstrip()
+            indent = len(line) - len(stripped)
+            if in_run and stripped and indent <= run_indent:
+                in_run = False
+            if re.match(r"^(?:-\s*)?run:\s*", stripped):
+                after = re.sub(r"^(?:-\s*)?run:\s*", "", stripped)
+                if "${{" in after:
+                    wf_errors.append(f"workflow line {lineno}: expression interpolation inside run:")
+                in_run = after in {"|", ">", "|-", ">-"}
+                run_indent = indent
+            elif in_run and "${{" in line:
+                wf_errors.append(f"workflow line {lineno}: expression interpolation inside run: block")
+        record("workflow_action_pins", not wf_errors, "; ".join(wf_errors) or f"all {len(uses_matches)} workflow action references match manifest 40-char SHA pins with zero run: expression interpolation")
 
     manifest_path = root / "data/upstream-manifest.json"
     manifest: Any = None

@@ -55,12 +55,30 @@ function normalizeDiffItems(contentDiff) {
 
 function renderSignatureCard(title, sig, isClientExe = false) {
   const data = sig ?? {};
-  const status = data.authenticode_status || (isClientExe && data.signed === false ? 'unsigned' : 'not_available');
+  const status = data.authenticode_status || 'not_available';
+  const statusNorm = String(status).trim().toLowerCase();
+  const unavailable = ['not_available', 'unavailable', 'not_run', 'pending', 'unknown', ''].includes(statusNorm);
   const statusTone = statusClass(status);
   const exitCode = data.signtool_verify_exit;
 
   const authOutput = data.get_authenticode_output ? String(data.get_authenticode_output).trim() : '';
   const signtoolOutput = data.signtool_verify_output ? String(data.signtool_verify_output).trim() : '';
+
+  const clientSignedLabel = unavailable
+    ? 'Unknown (build pending)'
+    : data.signed === true
+      ? 'Yes'
+      : data.signed === false
+        ? 'No'
+        : 'Unknown';
+
+  const timestampLabel = unavailable
+    ? 'Unknown'
+    : data.timestamped === true
+      ? 'Yes'
+      : data.timestamped === false
+        ? 'No (self-signed)'
+        : 'Unknown';
 
   return el('article', { className: 'evidence-card' }, [
     el('div', { className: 'section-heading' }, [
@@ -70,20 +88,20 @@ function renderSignatureCard(title, sig, isClientExe = false) {
     el('dl', { className: 'data-list' }, [
       ...makeDataRow(
         'Signer Subject',
-        el('span', { className: 'mono', text: data.signer_subject || (isClientExe && data.signed === false ? 'Not signed separately' : 'Not recorded') }),
+        el('span', { className: data.signer_subject ? 'mono' : 'muted', text: data.signer_subject || 'Unknown' }),
       ),
       ...makeDataRow(
         'Thumbprint',
         data.thumbprint
           ? el('span', {}, [el('span', { className: 'hash', text: data.thumbprint }), ' ', copyButton(data.thumbprint, 'Copy')])
-          : el('span', { className: 'muted', text: 'Not recorded' }),
+          : el('span', { className: 'muted', text: 'Unknown' }),
       ),
       isClientExe
-        ? makeDataRow('Client Signed', el('span', { text: data.signed === true ? 'Yes' : data.signed === false ? 'No' : 'Unknown' }))
-        : makeDataRow('Timestamped', el('span', { text: data.timestamped === true ? 'Yes' : data.timestamped === false ? 'No (self-signed)' : 'Not recorded' })),
+        ? makeDataRow('Client Signed', el('span', { className: unavailable ? 'muted' : '', text: clientSignedLabel }))
+        : makeDataRow('Timestamped', el('span', { className: unavailable ? 'muted' : '', text: timestampLabel })),
       ...makeDataRow(
         'signtool /pa /v Exit',
-        el('span', { className: 'mono', text: exitCode !== undefined && exitCode !== null ? String(exitCode) : 'Not run' }),
+        el('span', { className: exitCode !== undefined && exitCode !== null ? 'mono' : 'muted', text: exitCode !== undefined && exitCode !== null ? String(exitCode) : 'Not run' }),
       ),
     ].flat()),
     authOutput
@@ -97,7 +115,7 @@ function renderSignatureCard(title, sig, isClientExe = false) {
         el('p', { className: 'eyebrow', text: 'signtool verify /pa /v' }),
         el('pre', { className: 'signature-viewer', text: signtoolOutput }),
       ])
-      : (!authOutput ? el('p', { className: 'empty-state', text: 'Signature verification output not yet recorded.' }) : null),
+      : (!authOutput ? el('p', { className: 'empty-state', text: 'Neither Get-AuthenticodeSignature nor signtool verify /pa /v transcript has been recorded yet.' }) : null),
   ]);
 }
 
@@ -131,10 +149,10 @@ function renderShaTable(evidence) {
 
   const tbody = el('tbody', {}, rows.map((row) => el('tr', {}, [
     el('td', { 'data-label': 'Artifact', text: row.label }),
-    el('td', { 'data-label': 'Size', text: row.size }),
+    el('td', { 'data-label': 'Size', className: row.size === 'Unknown' ? 'muted' : '', text: row.size }),
     el('td', { 'data-label': 'SHA-256' }, row.sha
       ? [el('span', { className: 'hash', text: row.sha }), ' ', copyButton(row.sha, 'Copy')]
-      : el('span', { className: 'muted', text: 'Not recorded' })),
+      : el('span', { className: 'muted', text: 'Unknown' })),
     el('td', { 'data-label': 'Status' }, badge(row.match, row.tone)),
   ])));
 
@@ -151,22 +169,83 @@ function renderShaTable(evidence) {
   ]);
 }
 
+const DIFF_FILTER_STORAGE_KEY = 'freefall:diffFilter';
+const ALLOWED_DIFF_CATEGORIES = new Set(['all', 'added', 'removed', 'modified', 'extracted']);
+
+function readPersistedDiffFilter() {
+  let query = '';
+  let category = 'all';
+  try {
+    const saved = window.sessionStorage?.getItem(DIFF_FILTER_STORAGE_KEY);
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (typeof parsed?.query === 'string') query = parsed.query;
+      if (ALLOWED_DIFF_CATEGORIES.has(parsed?.category)) category = parsed.category;
+    }
+  } catch {
+    // Storage may be disabled in sandboxed browsers.
+  }
+  try {
+    const params = new URLSearchParams(window.location.search);
+    if (params.has('diffSearch')) query = params.get('diffSearch') || '';
+    const paramCat = params.get('diffCategory');
+    if (paramCat && ALLOWED_DIFF_CATEGORIES.has(paramCat)) category = paramCat;
+  } catch {
+    // Ignore URL parsing issues.
+  }
+  return { query, category };
+}
+
+function persistDiffFilter(query, category) {
+  try {
+    window.sessionStorage?.setItem(DIFF_FILTER_STORAGE_KEY, JSON.stringify({ query, category }));
+  } catch {
+    // Ignore storage errors.
+  }
+  try {
+    const url = new URL(window.location.href);
+    if (query) url.searchParams.set('diffSearch', query);
+    else url.searchParams.delete('diffSearch');
+    if (category && category !== 'all') url.searchParams.set('diffCategory', category);
+    else url.searchParams.delete('diffCategory');
+    window.history?.replaceState(null, '', url.toString());
+  } catch {
+    // Ignore history API restrictions.
+  }
+}
+
 function renderDiffSection(contentDiff) {
   const diff = contentDiff ?? {};
   const diffStatus = diff.status || 'not_available';
+  const diffAvailable = ['pass', 'passed', 'clean', 'success', 'verified', 'fail', 'failed'].includes(String(diffStatus).trim().toLowerCase());
   const items = normalizeDiffItems(diff);
+
+  const totalLabel = diffAvailable && typeof diff.total_files === 'number' ? String(diff.total_files) : 'Unknown';
+  const addedCount = diffAvailable && Array.isArray(diff.added_files) ? diff.added_files.length : null;
+  const removedCount = diffAvailable && Array.isArray(diff.removed_files) ? diff.removed_files.length : null;
+  const modifiedCount = diffAvailable && Array.isArray(diff.modified_files) ? diff.modified_files.length : null;
+  const clientParityLabel = diffAvailable
+    ? (diff.client_signing_only_verified === true ? 'Client PE Parity: Signing-Only Verified' : 'Client PE Parity: Unverified')
+    : 'Client PE Parity: Unknown';
+  const clientParityTone = diffAvailable
+    ? (diff.client_signing_only_verified === true ? 'pass' : 'fail')
+    : 'na';
 
   const summaryBar = el('div', { className: 'filter-bar' }, [
     badge(`Diff: ${diffStatus}`, statusClass(diffStatus).replace('status-', '')),
-    badge(`Total: ${diff.total_files ?? items.length}`, 'neutral'),
-    badge(`Added: ${Array.isArray(diff.added_files) ? diff.added_files.length : 0}`, Array.isArray(diff.added_files) && diff.added_files.length > 0 ? 'fail' : 'pass'),
-    badge(`Removed: ${Array.isArray(diff.removed_files) ? diff.removed_files.length : 0}`, Array.isArray(diff.removed_files) && diff.removed_files.length > 0 ? 'na' : 'pass'),
-    badge(`Modified: ${Array.isArray(diff.modified_files) ? diff.modified_files.length : 0}`, Array.isArray(diff.modified_files) && diff.modified_files.length > 0 ? 'na' : 'pass'),
+    badge(`Total: ${totalLabel}`, diffAvailable ? 'neutral' : 'na'),
+    badge(`Added: ${addedCount === null ? 'Unknown' : addedCount}`, addedCount === null ? 'na' : (addedCount > 0 ? 'fail' : 'pass')),
+    badge(`Removed: ${removedCount === null ? 'Unknown' : removedCount}`, removedCount === null ? 'na' : (removedCount > 0 ? 'fail' : 'pass')),
+    badge(`Modified: ${modifiedCount === null ? 'Unknown' : modifiedCount}`, modifiedCount === null ? 'na' : (modifiedCount > 0 ? 'na' : 'pass')),
+    badge(clientParityLabel, clientParityTone),
   ]);
+
+  const initialFilter = readPersistedDiffFilter();
 
   const searchInput = el('input', {
     type: 'search',
     id: 'diff-search-input',
+    value: initialFilter.query,
     placeholder: 'Filter extracted MSI files...',
     'aria-label': 'Filter extracted MSI files',
   });
@@ -180,27 +259,39 @@ function renderDiffSection(contentDiff) {
     el('option', { value: 'modified', text: 'Modified only' }),
     el('option', { value: 'extracted', text: 'Extracted files' }),
   ]);
+  categorySelect.value = initialFilter.category;
+
+  const resetBtn = el('button', {
+    type: 'button',
+    className: 'copy-button',
+    text: 'Reset filters',
+  });
   const countLabel = el('span', { className: 'table-count', text: `Showing ${items.length} of ${items.length} entries` });
 
   const tbody = el('tbody');
 
-  function updateRows() {
+  function updateRows(shouldPersist = false) {
     clear(tbody);
-    const query = (searchInput.value || '').trim().toLowerCase();
+    const rawQuery = searchInput.value || '';
+    const query = rawQuery.trim().toLowerCase();
     const category = categorySelect.value || 'all';
+    if (shouldPersist) persistDiffFilter(rawQuery, category);
+    resetBtn.disabled = !rawQuery && category === 'all';
     const filtered = items.filter((item) => {
       if (category !== 'all' && item.category !== category) return false;
       if (query && !item.path.toLowerCase().includes(query) && !item.details.toLowerCase().includes(query)) return false;
       return true;
     });
-    countLabel.textContent = `Showing ${filtered.length} of ${items.length} entries`;
+    countLabel.textContent = diffAvailable
+      ? `Showing ${filtered.length} of ${items.length} entries`
+      : 'No extracted MSI diff recorded yet';
 
     if (filtered.length === 0) {
       tbody.append(el('tr', {}, [
         el('td', {
           colSpan: 3,
           text: items.length === 0
-            ? 'MSI content diff has not been recorded yet.'
+            ? (diff.reason || 'MSI content diff has not been recorded yet. Actual extracted file listing and PE Authenticode-only parity will appear after the Windows build completes.')
             : 'No extracted MSI entries match the current filter.',
         }),
       ]));
@@ -217,19 +308,26 @@ function renderDiffSection(contentDiff) {
     }
   }
 
-  searchInput.addEventListener('input', updateRows);
-  categorySelect.addEventListener('change', updateRows);
-  updateRows();
+  searchInput.addEventListener('input', () => updateRows(true));
+  categorySelect.addEventListener('change', () => updateRows(true));
+  resetBtn.addEventListener('click', () => {
+    searchInput.value = '';
+    categorySelect.value = 'all';
+    updateRows(true);
+  });
+  updateRows(false);
 
   return el('article', { className: 'evidence-card' }, [
     el('h3', { text: 'MSI Content Diff vs Upstream v0.6.0' }),
-    el('p', { text: 'Extracted MSI file listing compared against upstream Freefall v0.6.0 to confirm no unexpected binaries or scripts were introduced.' }),
+    el('p', { text: 'Extracted MSI file listing compared against upstream Freefall v0.6.0, with PE Authenticode-stripped hash verification establishing that only signing changed freefall-windows.exe.' }),
     summaryBar,
+    diff.reason ? el('p', { className: 'muted', text: diff.reason }) : null,
     el('div', { className: 'filter-bar' }, [
       el('label', { for: 'diff-search-input', text: 'Search' }),
       searchInput,
       el('label', { for: 'diff-category-select', text: 'Category' }),
       categorySelect,
+      resetBtn,
       countLabel,
     ]),
     el('div', { className: 'table-wrap' }, [
@@ -307,25 +405,31 @@ function renderScanTable(scans) {
   ]);
 }
 
-function renderHygieneCard(hygiene) {
+function renderHygieneCard(hygiene, cleanup) {
   const data = hygiene ?? {};
   const status = data.status || 'not_available';
   const violations = Array.isArray(data.violations) ? data.violations : [];
   const symlinks = Array.isArray(data.symlinks) ? data.symlinks : [];
+  const cleanupData = cleanup ?? {};
+  const cleanupVerified = cleanupData.verified === true;
 
   return el('article', { className: 'evidence-card' }, [
     el('div', { className: 'section-heading' }, [
       el('div', {}, [
-        el('h3', { text: 'Secret & Symlink Hygiene' }),
-        el('p', { text: 'Automated scan confirming no private keys, .pfx/.p12/.key files, tokens, passwords, or symlinks exist in public surfaces.' }),
+        el('h3', { text: 'Secret Hygiene & Runner Key Cleanup' }),
+        el('p', { text: 'Automated scan confirming no private keys, .pfx/.p12/.key files, tokens, passwords, or symlinks exist in scanned workspace files, paired with runner key cleanup verification.' }),
       ]),
       badge(status, statusClass(status).replace('status-', '')),
     ]),
     el('dl', { className: 'data-list' }, [
-      ...makeDataRow('Files Scanned', el('span', { className: 'mono', text: String(data.files_scanned ?? 0) })),
+      ...makeDataRow('Workspace Files Scanned', el('span', { className: 'mono', text: data.files_scanned != null ? String(data.files_scanned) : 'Unknown' })),
       ...makeDataRow('Secret Violations', badge(String(violations.length), violations.length === 0 && status === 'pass' ? 'pass' : violations.length > 0 ? 'fail' : 'na')),
       ...makeDataRow('Symlinks Found', badge(String(symlinks.length), symlinks.length === 0 && status === 'pass' ? 'pass' : symlinks.length > 0 ? 'fail' : 'na')),
-      data.reason ? makeDataRow('Notes', el('span', { text: data.reason })) : [],
+      ...makeDataRow(
+        'Runner Key & Temp Cleanup',
+        badge(cleanupVerified ? 'Verified' : 'Not run (build pending)', cleanupVerified ? 'pass' : 'na'),
+      ),
+      data.scope_note || data.reason ? makeDataRow('Coverage Notes', el('span', { text: data.scope_note || data.reason })) : [],
     ].flat()),
     violations.length > 0
       ? el('ul', {}, violations.map((v) => el('li', { className: 'severity-high', text: typeof v === 'string' ? v : JSON.stringify(v) })))
@@ -361,6 +465,6 @@ export function renderEvidence(container, data) {
     ]),
     renderDiffSection(evidence.content_diff),
     renderScanTable(evidence.scans),
-    renderHygieneCard(evidence.secret_hygiene),
+    renderHygieneCard(evidence.secret_hygiene, evidence.build_cleanup),
   );
 }

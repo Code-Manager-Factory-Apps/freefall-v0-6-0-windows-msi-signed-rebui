@@ -1,9 +1,10 @@
 const UNITS = ['B', 'KB', 'MB', 'GB', 'TB'];
 
-/** Format a byte count with a compact, readable unit. */
+/** Format a byte count with a compact, readable unit, returning Unknown for missing values. */
 export function formatBytes(value) {
+  if (value === null || value === undefined || value === '' || typeof value === 'boolean') return 'Unknown';
   const bytes = Number(value);
-  if (!Number.isFinite(bytes) || bytes < 0) return '—';
+  if (!Number.isFinite(bytes) || bytes < 0) return 'Unknown';
   if (bytes < 1000) return `${Math.round(bytes)} B`;
   const exponent = Math.min(Math.floor(Math.log(bytes) / Math.log(1000)), UNITS.length - 1);
   const amount = bytes / (1000 ** exponent);
@@ -12,7 +13,7 @@ export function formatBytes(value) {
 
 /** Keep a hash legible while retaining enough characters to identify it. */
 export function shortHash(value, edge = 8) {
-  if (value === undefined || value === null || value === '') return '—';
+  if (value === undefined || value === null || value === '') return 'Unknown';
   const hash = String(value).trim();
   const visible = Math.max(2, Math.floor(Number(edge) || 8));
   if (hash.length <= visible * 2 + 1) return hash;
@@ -21,7 +22,7 @@ export function shortHash(value, edge = 8) {
 
 /** Format an ISO date/time in a stable local display, preserving invalid input. */
 export function formatTimestamp(value) {
-  if (value === undefined || value === null || value === '') return 'Not recorded';
+  if (value === undefined || value === null || value === '') return 'Unknown';
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return String(value);
   return new Intl.DateTimeFormat(undefined, {
@@ -33,9 +34,9 @@ export function formatTimestamp(value) {
 /** Map evidence statuses to the small set of visual badge classes. */
 export function statusClass(status) {
   const value = String(status ?? '').trim().toLowerCase().replace(/[\s-]+/g, '_');
-  if (['pass', 'passed', 'success', 'clean', 'verified', 'published', 'available', 'yes'].includes(value)) return 'status-pass';
-  if (['fail', 'failed', 'error', 'vulnerable', 'mismatch'].includes(value)) return 'status-fail';
-  if (['blocked', 'blocked_no_gh_auth', 'pending_workflow', 'denied'].includes(value)) return 'status-blocked';
-  if (['not_available', 'unavailable', 'not_run', 'unknown', 'pending', ''].includes(value)) return 'status-na';
+  if (['pass', 'passed', 'success', 'clean', 'verified', 'published', 'available', 'yes', 'valid', 'validsignature', 'valid_signature', 'low', 'info'].includes(value)) return 'status-pass';
+  if (['fail', 'failed', 'error', 'vulnerable', 'mismatch', 'critical', 'high', 'not_ready_for_unqualified_public_release'].includes(value)) return 'status-fail';
+  if (['blocked', 'blocked_no_gh_auth', 'pending_workflow', 'denied', 'changes_required'].includes(value)) return 'status-blocked';
+  if (['not_available', 'unavailable', 'not_run', 'unknown', 'pending', 'conditional', 'medium', ''].includes(value)) return 'status-na';
   return 'status-neutral';
 }

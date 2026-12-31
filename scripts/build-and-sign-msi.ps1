@@ -110,10 +110,10 @@ function Invoke-SignFile {
   )
 
   $tsaUrls = @(
-    "http://timestamp.digicert.com",
-    "http://timestamp.sectigo.com",
-    "http://timestamp.globalsign.com/tsa/r6advanced1",
-    "http://rfc3161.ai.moda"
+    "https://timestamp.digicert.com",
+    "https://timestamp.sectigo.com",
+    "https://timestamp.globalsign.com/tsa/r6advanced1",
+    "https://rfc3161.ai.moda"
   )
 
   foreach ($tsa in $tsaUrls) {
@@ -219,6 +219,8 @@ $PlainPass = $null
 $SecurePass = $null
 $CertObj = $null
 $IsEphemeral = $true
+$Meta = $null
+$MetaPath = $null
 
 try {
   $HasPfxB64 = -not [string]::IsNullOrWhiteSpace($env:SIGN_CERT_PFX_B64)
@@ -276,8 +278,10 @@ try {
     throw "Refusing to proceed: public PEM unexpectedly contains PRIVATE KEY"
   }
 
-  # Sign stage/bin/freefall-windows.exe
+  # Sign stage/bin/freefall-windows.exe and export a copy for independent verification
   $ClientSignInfo = Invoke-SignFile -SignToolPath $SignToolPath -Thumbprint $StoreThumbprint -TargetPath $ClientExe -Description "Freefall Windows Client"
+  $ExportedClientExe = Join-Path $ResolvedOutDir "freefall-windows.exe"
+  Copy-Item -LiteralPath $ClientExe -Destination $ExportedClientExe -Force
 
   # Repack MSI using identical upstream WiX 5.0.2 command
   $ToolsDir = Join-Path $PkgOut ("tools\wix-" + [Uri]::EscapeDataString($WixVersion))
@@ -325,6 +329,7 @@ try {
     msi_filename      = "Freefall-windows-x64.msi"
     msi_size_bytes    = [int64](Get-Item -LiteralPath $SignedMsiPath).Length
     msi_sha256        = (Get-FileSha256Lower $SignedMsiPath)
+    client_exe_path   = $ExportedClientExe
     client_exe_sha256 = (Get-FileSha256Lower $ClientExe)
     certificate       = [ordered]@{
       subject            = $CertObj.Subject
@@ -349,6 +354,13 @@ try {
       check_msi_tables    = "passed"
       check_msi_ps1       = "passed"
     }
+    cleanup           = [ordered]@{
+      verified                       = $false
+      cert_store_key_removed         = $false
+      temp_workspace_removed         = $false
+      out_dir_private_key_residue_free = $false
+      errors                         = @()
+    }
   }
   $MetaPath = Join-Path $ResolvedOutDir "build-sign-meta.json"
   Write-Utf8NoBom -Path $MetaPath -Content ($Meta | ConvertTo-Json -Depth 6)
@@ -357,19 +369,66 @@ try {
 } finally {
   $PlainPass = $null
   $SecurePass = $null
+  $CleanupErrors = @()
+  $StoreKeyRemoved = $true
+  $TempWorkspaceRemoved = $true
 
   if ($StoreThumbprint) {
     $StoreItem = "Cert:\CurrentUser\My\$StoreThumbprint"
     if (Test-Path -LiteralPath $StoreItem) {
-      Remove-Item -LiteralPath $StoreItem -DeleteKey -Force -ErrorAction SilentlyContinue
-      Write-Host "Purged private key from certificate store ($StoreThumbprint)."
+      try {
+        Remove-Item -LiteralPath $StoreItem -DeleteKey -Force -ErrorAction Stop
+      } catch {
+        $StoreKeyRemoved = $false
+        $CleanupErrors += "Failed to remove certificate store key ($StoreThumbprint): $($_.Exception.Message)"
+      }
+      if (Test-Path -LiteralPath $StoreItem) {
+        $StoreKeyRemoved = $false
+        $CleanupErrors += "Certificate store entry still exists after removal attempt ($StoreThumbprint)."
+      }
     }
   }
 
   if (Test-Path -LiteralPath $TempWorkDir) {
-    Remove-Item -LiteralPath $TempWorkDir -Recurse -Force -ErrorAction SilentlyContinue
-    Write-Host "Purged temporary signing workspace."
+    try {
+      Remove-Item -LiteralPath $TempWorkDir -Recurse -Force -ErrorAction Stop
+    } catch {
+      $TempWorkspaceRemoved = $false
+      $CleanupErrors += "Failed to remove temporary signing workspace: $($_.Exception.Message)"
+    }
+    if (Test-Path -LiteralPath $TempWorkDir) {
+      $TempWorkspaceRemoved = $false
+      $CleanupErrors += "Temporary signing workspace still exists after removal attempt."
+    }
+  }
+
+  $OutDirResidue = @(
+    Get-ChildItem -LiteralPath $ResolvedOutDir -Recurse -File -ErrorAction SilentlyContinue |
+      Where-Object { $_.Extension.ToLowerInvariant() -in @(".pfx", ".p12", ".key") }
+  )
+  $OutDirResidueFree = ($OutDirResidue.Count -eq 0)
+  if (-not $OutDirResidueFree) {
+    $CleanupErrors += "Forbidden private-key residue found in output directory: $(($OutDirResidue | ForEach-Object { $_.Name }) -join ', ')"
+  }
+
+  $CleanupVerified = ($StoreKeyRemoved -and $TempWorkspaceRemoved -and $OutDirResidueFree -and ($CleanupErrors.Count -eq 0))
+
+  if ($Meta -and $MetaPath) {
+    $Meta.cleanup = [ordered]@{
+      verified                         = $CleanupVerified
+      verified_at                      = (Get-Date).ToUniversalTime().ToString("o")
+      cert_store_key_removed           = $StoreKeyRemoved
+      temp_workspace_removed           = $TempWorkspaceRemoved
+      out_dir_private_key_residue_free = $OutDirResidueFree
+      errors                           = @($CleanupErrors)
+    }
+    Write-Utf8NoBom -Path $MetaPath -Content ($Meta | ConvertTo-Json -Depth 6)
   }
 
   [GC]::Collect()
+
+  if (-not $CleanupVerified) {
+    throw "Private key / workspace cleanup verification failed: $($CleanupErrors -join '; ')"
+  }
+  Write-Host "Verified removal of certificate store key, temporary signing workspace, and private-key residue."
 }

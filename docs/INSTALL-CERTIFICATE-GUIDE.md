@@ -2,27 +2,41 @@
 
 Freefall v0.6.0 (`Freefall-windows-x64.msi`) is a 1:1 Windows rebuild of upstream [`walidboulanouar/freefall`](https://github.com/walidboulanouar/freefall) tag `v0.6.0` (commit `fa158a33c32015ba89e0bc81e23e38678ca09824`), signed with a **self-signed Authenticode certificate** instead of a paid commercial Certificate Authority (CA) certificate.
 
-Because the certificate is self-signed, Windows does not trust it by default. Installing the **public** certificate (`Freefall-v0.6.0-SelfSigned.cer`) lets Windows verify that the MSI installer has not been modified since it was built and signed.
+Because the certificate is self-signed, Windows does not trust it by default.
 
-> **Security note:** Only the public certificate (`.cer` / `.pem`) is ever published or installed. Never import a `.pfx`, `.p12`, or private key file.
+> **Security Warning — Verify Fingerprints Out of Band First:**
+> - **Never** import a self-signed certificate into `Trusted Root Certification Authorities` without first verifying its **SHA-1 thumbprint** and **SHA-256 fingerprint** through an independent channel (not solely from the same page where you downloaded the `.msi` or `.cer`).
+> - Adding a certificate to `Trusted Root Certification Authorities` grants it broad root-level trust on your system (prefer `CurrentUser` over `LocalMachine` when you only need single-user trust, and remove it after verification if you do not want ongoing trust).
+> - Only the public certificate (`.cer` / `.pem`) is ever published or installed. **Never** import a `.pfx`, `.p12`, or private key file.
+
+## Published Signer Identity
+
+- **Status:** Pending verified Windows signing run (no public `.cer`/`.pem` or signer fingerprint is published yet).
+- **Expected Subject:** `CN=Freefall v0.6.0 Self-Signed Code Signing`
+- **SHA-1 Thumbprint:** *Pending Windows signing run (recorded in `evidence-bundle.json` and the verification portal once published)*
+- **SHA-256 Fingerprint:** *Pending Windows signing run (recorded in `evidence-bundle.json` and the verification portal once published)*
 
 ---
 
-## Step 1: Download the Public Certificate and MSI
+## Step 1: Download & Inspect the Public Certificate Before Installing
 
-From the `v0.6.0-signed` GitHub Release (or the `public-cert/` directory in this repository), download:
+Once the `v0.6.0-signed` GitHub Release is published, download:
 - `Freefall-v0.6.0-SelfSigned.cer` (public certificate)
 - `Freefall-windows-x64.msi` (signed Windows installer)
-- `SHA256SUMS.txt` (optional, to verify file hashes before installing)
+- `SHA256SUMS.txt` (transfer-integrity checksums for the release assets)
+- `evidence-bundle.json` (signed build, signature transcripts, upstream diff, and scan evidence)
 
-You can check the SHA-256 hash of any downloaded file in PowerShell:
+Inspect the downloaded certificate's SHA-1 thumbprint and SHA-256 fingerprint locally **before** importing it:
 
 ```powershell
-Get-FileHash .\Freefall-windows-x64.msi -Algorithm SHA256
+$cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2((Resolve-Path .\Freefall-v0.6.0-SelfSigned.cer).Path)
+$cert.Subject
+$cert.Thumbprint
 Get-FileHash .\Freefall-v0.6.0-SelfSigned.cer -Algorithm SHA256
+Get-FileHash .\Freefall-windows-x64.msi -Algorithm SHA256
 ```
 
-Compare the output against `SHA256SUMS.txt`.
+Confirm both fingerprints against an independently obtained reference and compare the file hashes against `SHA256SUMS.txt`. Do **not** proceed if any fingerprint or hash disagrees.
 
 ---
 

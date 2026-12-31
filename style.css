@@ -108,7 +108,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
   font-weight: 600;
 }
 .button:hover, .copy-button:hover, button:hover:not(:disabled) { border-color: var(--cyan); background: #203748; }
-button:disabled { opacity: .7; cursor: wait; }
+button:disabled { opacity: .65; cursor: not-allowed; }
 .copy-button { min-height: 32px; padding: .3rem .6rem; font: 500 .75rem var(--mono); }
 
 .data-list { display: grid; grid-template-columns: minmax(8rem, .7fr) minmax(0, 1.3fr); gap: .55rem 1rem; margin: 1rem 0 0; }

@@ -37,7 +37,8 @@ def main() -> int:
     parser.add_argument("--out-evidence", required=True)
     parser.add_argument("--out-bundle", required=True)
     parser.add_argument("--out-sums", required=True)
-    for opt in ("windows-verify", "diff", "clamav", "vt", "hygiene", "release-check"):
+    parser.add_argument("--asset", action="append", default=[])
+    for opt in ("build-meta", "windows-verify", "diff", "clamav", "vt", "hygiene", "release-check"):
         parser.add_argument("--" + opt, dest=opt.replace("-", "_"))
     args = parser.parse_args()
     try:
@@ -55,14 +56,35 @@ def main() -> int:
         evidence.setdefault("certificate", {})
         evidence.setdefault("signatures", {})
         evidence.setdefault("content_diff", {})
-        evidence.setdefault("scans", [])
+        evidence["scans"] = []
         evidence.setdefault("secret_hygiene", {"status": "not_available", "files_scanned": 0, "violations": [], "symlinks": [], "reason": "hygiene input was not supplied"})
+        evidence.setdefault("build_cleanup", {"verified": False, "errors": ["build metadata not supplied"]})
+
+        build_meta = load_json(args.build_meta, "build metadata")
+        if build_meta is not None:
+            if isinstance(build_meta.get("certificate"), dict):
+                evidence["certificate"] = {**evidence.get("certificate", {}), **build_meta["certificate"]}
+            if isinstance(build_meta.get("cleanup"), dict):
+                evidence["build_cleanup"] = build_meta["cleanup"]
+            if build_meta.get("msi_size_bytes") is not None:
+                evidence["release"]["msi_size_bytes"] = build_meta["msi_size_bytes"]
+            if build_meta.get("msi_sha256"):
+                evidence["release"]["msi_sha256"] = build_meta["msi_sha256"]
 
         windows = load_json(args.windows_verify, "Windows verification")
         if windows is not None:
             evidence["signatures"] = windows.get("signatures", windows)
             if windows.get("msi_sha256"):
                 evidence.setdefault("release", {})["msi_sha256"] = windows["msi_sha256"]
+            if windows.get("msi_size_bytes") is not None:
+                evidence.setdefault("release", {})["msi_size_bytes"] = windows["msi_size_bytes"]
+            defender = windows.get("defender_scan")
+            if isinstance(defender, dict):
+                evidence["scans"].append(defender)
+            else:
+                evidence["scans"].append({"tool": "Microsoft Defender", "status": "not_available", "reason": "windows-verify JSON did not contain defender_scan", "raw_output": ""})
+        else:
+            evidence["scans"].append({"tool": "Microsoft Defender", "status": "not_available", "reason": "no Windows verification file was supplied", "raw_output": ""})
         diff = load_json(args.diff, "content diff")
         if diff is not None:
             evidence["content_diff"] = diff.get("content_diff", diff)
@@ -95,8 +117,13 @@ def main() -> int:
         out_evidence.write_text(encoded, encoding="utf-8")
         bundle = {"schema_version": 1, "generated_at": evidence["generated_at"], "evidence": evidence}
         out_bundle.write_text(json.dumps(bundle, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-        paths = sorted({out_evidence.resolve(), out_bundle.resolve()}, key=str)
-        lines = [f"{sha256(path)}  {path.name}" for path in paths]
+        asset_paths = [Path(a).resolve() for a in args.asset if Path(a).is_file()]
+        paths = sorted({out_evidence.resolve(), out_bundle.resolve(), *asset_paths}, key=lambda p: p.name)
+        header = [
+            "# Transfer-integrity SHA-256 checksums for same-run release assets.",
+            "# Verify upstream payload parity separately via content_diff in evidence-bundle.json.",
+        ]
+        lines = header + [f"{sha256(path)}  {path.name}" for path in paths]
         out_sums.write_text("\n".join(lines) + "\n", encoding="utf-8")
         print(json.dumps({"status": "PASS", "evidence": str(out_evidence), "bundle": str(out_bundle), "sums": str(out_sums), "checksummed_files": [p.name for p in paths]}, indent=2))
         return 0
