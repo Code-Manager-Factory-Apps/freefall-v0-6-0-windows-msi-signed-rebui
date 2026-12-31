@@ -144,12 +144,15 @@ $CertBytes = [IO.File]::ReadAllBytes($ResolvedCert)
 $PublicCert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2(,$CertBytes)
 $ExpectedThumbprint = $PublicCert.Thumbprint.ToLowerInvariant()
 
+$TempDir = Join-Path ([IO.Path]::GetTempPath()) ("freefall-verify-" + [Guid]::NewGuid().ToString("N"))
+New-Item -ItemType Directory -Force -Path $TempDir | Out-Null
 $RootStorePath = "Cert:\CurrentUser\Root\$($PublicCert.Thumbprint)"
 $ImportedToRoot = $false
 
 try {
   if (-not (Test-Path -LiteralPath $RootStorePath)) {
-    Import-Certificate -FilePath $ResolvedCert -CertStoreLocation "Cert:\CurrentUser\Root" | Out-Null
+    & certutil.exe -user -addstore -f Root $ResolvedCert | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "certutil failed to trust public certificate in CurrentUser Root (exit $LASTEXITCODE)" }
     $ImportedToRoot = $true
     Write-Host "Temporarily trusted public certificate $($PublicCert.Thumbprint) in Cert:\CurrentUser\Root"
   }
@@ -187,10 +190,17 @@ try {
       $EngineVersion = $null
     }
 
-    Write-Host "Running Microsoft Defender scan via $MpCmdRun..."
-    $mpOutLines = & $MpCmdRun -Scan -ScanType 3 -File $ResolvedMsi -DisableRemediation 2>&1
-    $mpExit = $LASTEXITCODE
-    $mpOut = ($mpOutLines | Out-String).Trim()
+    Write-Host "Running Microsoft Defender scan via $MpCmdRun (300s cap)..."
+    $mpOutFile = Join-Path $TempDir "defender-out.txt"
+    $mpErrFile = Join-Path $TempDir "defender-err.txt"
+    $mpProc = Start-Process -FilePath $MpCmdRun -ArgumentList @("-Scan", "-ScanType", "3", "-File", $ResolvedMsi, "-DisableRemediation") -PassThru -NoNewWindow -RedirectStandardOutput $mpOutFile -RedirectStandardError $mpErrFile
+    if (-not $mpProc.WaitForExit(300000)) {
+      try { $mpProc.Kill() } catch {}
+      $mpExit = 124
+    } else {
+      $mpExit = $mpProc.ExitCode
+    }
+    $mpOut = (((Get-Content -LiteralPath $mpOutFile -Raw -ErrorAction SilentlyContinue) + "`n" + (Get-Content -LiteralPath $mpErrFile -Raw -ErrorAction SilentlyContinue)) | Out-String).Trim()
 
     $scanStatus = if ($mpExit -eq 0) {
       "pass"

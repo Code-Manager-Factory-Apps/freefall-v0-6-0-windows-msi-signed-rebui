@@ -9,13 +9,14 @@ on:
 permissions: {}
 
 concurrency:
-  group: build-signed-msi-${{ github.ref }}
-  cancel-in-progress: false
+  group: build-signed-msi-v2-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-and-sign-windows:
     name: Build and Sign Windows MSI
     runs-on: windows-latest
+    timeout-minutes: 30
     if: ${{ github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[skip ci]') }}
     permissions:
       contents: read
@@ -113,8 +114,9 @@ jobs:
         if: failure() && steps.precheck.outputs.should_run == 'true'
         shell: pwsh
         run: |
-          if (Test-Path out/build-step.log) {
-            $lines = Get-Content out/build-step.log
+          $logPath = if (Test-Path out/verify-step.log) { 'out/verify-step.log' } else { 'out/build-step.log' }
+          if (Test-Path $logPath) {
+            $lines = Get-Content $logPath
             $hits = @($lines | Where-Object { $_ -match 'wix|error|fail|cannot|unable|Exception' } | Select-Object -Last 10)
             $tail = @($lines | Select-Object -Last 10)
             $msg = (($hits + '---TAIL---' + $tail) -join "`n") -replace '%','%25' -replace "`r?`n",'%0A'
@@ -126,11 +128,21 @@ jobs:
         if: steps.precheck.outputs.should_run == 'true'
         shell: pwsh
         run: |
-          & ./scripts/verify-and-scan-msi.ps1 `
-            -MsiPath out/Freefall-windows-x64.msi `
-            -CertPath out/Freefall-v0.6.0-SelfSigned.cer `
-            -ClientExePath out/freefall-windows.exe `
-            -OutJson out/windows-verify.json
+          Start-Transcript -Path out/verify-step.log -Force | Out-Null
+          $rc = 0
+          try {
+            & ./scripts/verify-and-scan-msi.ps1 `
+              -MsiPath out/Freefall-windows-x64.msi `
+              -CertPath out/Freefall-v0.6.0-SelfSigned.cer `
+              -ClientExePath out/freefall-windows.exe `
+              -OutJson out/windows-verify.json
+            if ($LASTEXITCODE -ne $null) { $rc = $LASTEXITCODE }
+          } catch {
+            $rc = 1
+            Write-Host ($_ | Out-String)
+          }
+          try { Stop-Transcript | Out-Null } catch {}
+          if ($rc -ne 0) { exit $rc }
 
       - name: Compare signed MSI contents against upstream v0.6.0
         if: steps.precheck.outputs.should_run == 'true'
@@ -165,6 +177,7 @@ jobs:
   scan-and-verify-linux:
     name: Linux ClamAV, VirusTotal, Hygiene, and Evidence Bundle
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     needs: build-and-sign-windows
     if: needs.build-and-sign-windows.outputs.should_run == 'true'
     permissions:
@@ -288,6 +301,7 @@ jobs:
   publish-release-and-verify:
     name: Publish Release v0.6.0-signed and Run Strict Gate
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     needs: [build-and-sign-windows, scan-and-verify-linux]
     if: needs.build-and-sign-windows.outputs.should_run == 'true'
     permissions:
