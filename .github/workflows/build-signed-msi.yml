@@ -186,9 +186,19 @@ jobs:
         if: failure() && steps.precheck.outputs.should_run == 'true'
         shell: pwsh
         run: |
+          $diffinfo = ''
+          if (Test-Path out/content-diff.json) {
+            try {
+              $dj = Get-Content out/content-diff.json -Raw | ConvertFrom-Json
+              $mods = @($dj.modified_files | ForEach-Object { $_.relative_path }) -join ', '
+              $unexp = @($dj.unexpected_modified_files | ForEach-Object { $_.relative_path }) -join ', '
+              $ce = $dj.client_pe_verification
+              $diffinfo = "status=$($dj.status) modified=[$mods] unexpected=[$unexp] client_stripped_up=$($ce.stripped_pe_sha256_upstream) client_stripped_signed=$($ce.stripped_pe_sha256_signed) presign=$($ce.presign_stage_sha256)`n"
+            } catch { $diffinfo = "diffjson-err: $_`n" }
+          }
           if (Test-Path out/compare-step.log) {
             $lines = Get-Content out/compare-step.log
-            $msg = (@($lines | Where-Object { $_ -match 'status=|MSI content|Exception|Error|error|fail|mismatch|Wrote' } | Select-Object -Last 15) + '---TAIL---' + @($lines | Select-Object -Last 8)) -join "`n"
+            $msg = ($diffinfo + ((@($lines | Where-Object { $_ -match 'status=|MSI content|Exception|Error|error|fail|mismatch|Wrote' } | Select-Object -Last 8) + '---TAIL---' + @($lines | Select-Object -Last 4)) -join "`n"))
             $msg = $msg -replace '%','%25' -replace "`r?`n",'%0A'
             if ($msg.Length -gt 3600) { $msg = $msg.Substring($msg.Length - 3600) }
             Write-Host "::error title=CompareLogTail::$msg"
