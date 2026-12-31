@@ -129,6 +129,7 @@ jobs:
           & ./scripts/verify-and-scan-msi.ps1 `
             -MsiPath out/Freefall-windows-x64.msi `
             -CertPath out/Freefall-v0.6.0-SelfSigned.cer `
+            -ClientExePath out/freefall-windows.exe `
             -OutJson out/windows-verify.json
 
       - name: Compare signed MSI contents against upstream v0.6.0
