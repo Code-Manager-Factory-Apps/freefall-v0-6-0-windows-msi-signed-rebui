@@ -97,7 +97,30 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path out | Out-Null
-          & ./scripts/build-and-sign-msi.ps1 -UpstreamDir 'C:\u' -OutDir out -Version 0.6.0
+          Start-Transcript -Path out/build-step.log -Force | Out-Null
+          $rc = 0
+          try {
+            & ./scripts/build-and-sign-msi.ps1 -UpstreamDir 'C:\u' -OutDir out -Version 0.6.0
+            if ($LASTEXITCODE -ne $null) { $rc = $LASTEXITCODE }
+          } catch {
+            $rc = 1
+            Write-Host ($_ | Out-String)
+          }
+          try { Stop-Transcript | Out-Null } catch {}
+          if ($rc -ne 0) { exit $rc }
+
+      - name: Report build failure tail
+        if: failure() && steps.precheck.outputs.should_run == 'true'
+        shell: pwsh
+        run: |
+          if (Test-Path out/build-step.log) {
+            $lines = Get-Content out/build-step.log
+            $hits = @($lines | Where-Object { $_ -match 'wix|error|fail|cannot|unable|Exception' } | Select-Object -Last 10)
+            $tail = @($lines | Select-Object -Last 10)
+            $msg = (($hits + '---TAIL---' + $tail) -join "`n") -replace '%','%25' -replace "`r?`n",'%0A'
+            if ($msg.Length -gt 3600) { $msg = $msg.Substring($msg.Length - 3600) }
+            Write-Host "::error title=BuildLogTail::$msg"
+          } else { Write-Host "::error title=BuildLogMissing::no transcript" }
 
       - name: Verify Authenticode signature and run Defender scan
         if: steps.precheck.outputs.should_run == 'true'
