@@ -146,17 +146,17 @@ $ExpectedThumbprint = $PublicCert.Thumbprint.ToLowerInvariant()
 
 $TempDir = Join-Path ([IO.Path]::GetTempPath()) ("freefall-verify-" + [Guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Force -Path $TempDir | Out-Null
-$RootStorePath = "Cert:\CurrentUser\Root\$($PublicCert.Thumbprint)"
+$RootStorePath = "Cert:\LocalMachine\Root\$($PublicCert.Thumbprint)"
 $ImportedToRoot = $false
 
 try {
   if (-not (Test-Path -LiteralPath $RootStorePath)) {
-    Write-Host "MARK: trusting public cert via certutil"
-    & certutil.exe -user -addstore -f Root $ResolvedCert | Out-Null
+    Write-Host "MARK: trusting public cert in LocalMachine Root via certutil"
+    & certutil.exe -addstore -f Root $ResolvedCert | Out-Null
     Write-Host "MARK: certutil done exit $LASTEXITCODE"
-    if ($LASTEXITCODE -ne 0) { throw "certutil failed to trust public certificate in CurrentUser Root (exit $LASTEXITCODE)" }
+    if ($LASTEXITCODE -ne 0) { throw "certutil failed to trust public certificate in LocalMachine Root (exit $LASTEXITCODE)" }
     $ImportedToRoot = $true
-    Write-Host "Temporarily trusted public certificate $($PublicCert.Thumbprint) in Cert:\CurrentUser\Root"
+    Write-Host "Temporarily trusted public certificate $($PublicCert.Thumbprint) in Cert:\LocalMachine\Root"
   }
 
   Write-Host "MARK: verifying MSI signature"
@@ -282,8 +282,8 @@ try {
   if ($ImportedToRoot -and (Test-Path -LiteralPath $RootStorePath)) {
     Remove-Item -LiteralPath $RootStorePath -Force -ErrorAction Stop
     if (Test-Path -LiteralPath $RootStorePath) {
-      throw "Failed to remove temporary trust entry from Cert:\CurrentUser\Root."
+      throw "Failed to remove temporary trust entry from Cert:\LocalMachine\Root."
     }
-    Write-Host "Verified removal of temporary trust entry from Cert:\CurrentUser\Root."
+    Write-Host "Verified removal of temporary trust entry from Cert:\LocalMachine\Root."
   }
 }
