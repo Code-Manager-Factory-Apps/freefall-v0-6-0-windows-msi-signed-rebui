@@ -87,19 +87,19 @@ jobs:
         if: steps.precheck.outputs.should_run == 'true'
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Continue'
           New-Item -ItemType Directory -Force -Path out | Out-Null
-          $log = @()
+          Start-Transcript -Path out/build-step.log -Force | Out-Null
           $rc = 0
           try {
-            $log = @(& ./scripts/build-and-sign-msi.ps1 -UpstreamDir upstream-freefall -OutDir out -Version 0.6.0 *>&1 | ForEach-Object { "$_" })
-            $rc = $LASTEXITCODE
+            & ./scripts/build-and-sign-msi.ps1 -UpstreamDir upstream-freefall -OutDir out -Version 0.6.0
+            if ($LASTEXITCODE -ne $null) { $rc = $LASTEXITCODE }
           } catch {
             $rc = 1
-            $log += ($_ | Out-String)
-            $log += ($Error | Out-String)
+            Write-Host ($_ | Out-String)
+            Write-Host ($Error | Out-String)
           }
-          $log | Set-Content -Path out/build-step.log -Encoding utf8
-          ($log | Select-Object -Last 200) | ForEach-Object { Write-Host $_ }
+          try { Stop-Transcript | Out-Null } catch {}
           if ($rc -ne 0) { exit 1 }
 
       - name: Report build failure tail
@@ -107,9 +107,9 @@ jobs:
         shell: pwsh
         run: |
           if (Test-Path out/build-step.log) {
-            $lines = Get-Content out/build-step.log -Tail 25
-            $enc = ($lines -join "`n") -replace '%','%25' -replace "`r?`n",'%0A'
-            if ($enc.Length -gt 4000) { $enc = $enc.Substring($enc.Length - 4000) }
+            $raw = Get-Content out/build-step.log -Raw
+            $enc = $raw -replace '%','%25' -replace "`r?`n",'%0A'
+            if ($enc.Length -gt 5000) { $enc = $enc.Substring($enc.Length - 5000) }
             Write-Host "::error title=BuildLogTail::$enc"
           } else {
             Write-Host "::error title=BuildLogMissing::out/build-step.log was not created"
