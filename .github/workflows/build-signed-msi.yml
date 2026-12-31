@@ -83,14 +83,14 @@ jobs:
           New-Item -ItemType Directory -Force -Path out | Out-Null
           python scripts/validate_inputs.py --root . --json out/input-validation.json
 
-      - name: Map upstream checkout to short path C:\u (WiX MAX_PATH)
+      - name: Map upstream checkout to short path C:\ff (WiX MAX_PATH)
         if: steps.precheck.outputs.should_run == 'true'
         shell: pwsh
         run: |
           $src = Join-Path (Get-Location).Path 'upstream-freefall'
-          if (Test-Path -LiteralPath C:\u) { (Get-Item -LiteralPath C:\u).Delete() }
-          New-Item -ItemType Junction -Path C:\u -Target $src | Out-Null
-          Write-Host "Junction C:\u -> $src"
+          if (Test-Path -LiteralPath C:\ff) { (Get-Item -LiteralPath C:\ff).Delete() }
+          New-Item -ItemType Junction -Path C:\ff -Target $src | Out-Null
+          Write-Host "Junction C:\ff -> $src"
 
       - name: Build and self-sign MSI
         if: steps.precheck.outputs.should_run == 'true'
@@ -100,7 +100,7 @@ jobs:
           Start-Transcript -Path out/build-step.log -Force | Out-Null
           $rc = 0
           try {
-            & ./scripts/build-and-sign-msi.ps1 -UpstreamDir 'C:\u' -OutDir out -Version 0.6.0
+            & ./scripts/build-and-sign-msi.ps1 -UpstreamDir 'C:\ff' -OutDir out -Version 0.6.0
             if ($LASTEXITCODE -ne $null) { $rc = $LASTEXITCODE }
           } catch {
             $rc = 1
