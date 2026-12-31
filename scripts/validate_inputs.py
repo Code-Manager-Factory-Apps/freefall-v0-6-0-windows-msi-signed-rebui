@@ -183,7 +183,9 @@ def main() -> int:
     result = {"schema_version": 1, "generated_at": datetime.now(timezone.utc).isoformat(), "status": "FAIL" if errors else "PASS", "checks": checks, "errors": errors}
     print(json.dumps(result, indent=2))
     if args.json_out:
-        Path(args.json_out).write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+        json_path = Path(args.json_out)
+        json_path.parent.mkdir(parents=True, exist_ok=True)
+        json_path.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     return 1 if errors else 0
 
 
