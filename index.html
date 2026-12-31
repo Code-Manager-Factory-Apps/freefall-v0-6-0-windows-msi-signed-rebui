@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <title>Freefall v0.6.0 — Signed Windows MSI &amp; Security Evidence</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="main.js"></script>
+</head>
+<body>
+  <header id="app-header">
+    <p class="eyebrow">Freefall v0.6.0 · Windows x64 MSI Verification Portal</p>
+    <h1>Freefall v0.6.0 Signed Windows Installer</h1>
+    <p>One-to-one rebuild of upstream <code>walidboulanouar/freefall</code> tag <code>v0.6.0</code> (commit <code>fa158a3</code>), Authenticode-signed with a self-signed certificate and backed by verifiable build, scan, and adversarial review evidence.</p>
+    <nav class="filter-bar" aria-label="Portal sections">
+      <a class="button" href="#section-downloads">Downloads</a>
+      <a class="button" href="#section-trust-guide">Certificate Guide</a>
+      <a class="button" href="#section-evidence">Security Evidence</a>
+      <a class="button" href="#section-reviews">Adversarial Reviews</a>
+    </nav>
+  </header>
+
+  <main>
+    <section id="gate-banner" aria-live="polite">
+      <p>Loading release verification status…</p>
+    </section>
+
+    <section id="section-downloads" aria-label="Windows Installer Download">
+      <p class="empty-state">Loading download metadata…</p>
+    </section>
+
+    <section id="section-trust-guide" aria-label="Certificate Trust Guide">
+      <p class="empty-state">Loading certificate trust guide…</p>
+    </section>
+
+    <section id="section-evidence" aria-label="Security Evidence">
+      <p class="empty-state">Loading security evidence…</p>
+    </section>
+
+    <section id="section-reviews" aria-label="Adversarial Reviews">
+      <p class="empty-state">Loading independent reviews…</p>
+    </section>
+  </main>
+
+  <footer id="app-footer">
+    <p>Upstream source: <code>walidboulanouar/freefall</code> <code>v0.6.0</code> (<code>fa158a33c32015ba89e0bc81e23e38678ca09824</code>).</p>
+    <p id="footer-status">Public certificates only — private keys are generated ephemerally during signing and never published.</p>
+  </footer>
+</body>
+</html>

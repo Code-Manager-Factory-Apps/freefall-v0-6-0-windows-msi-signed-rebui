@@ -1,0 +1,98 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-12-31T14:45:10.574107+00:00",
+  "msi_release_status": "blocked_no_gh_auth",
+  "upstream": {
+    "repo": "https://github.com/walidboulanouar/freefall",
+    "tag": "v0.6.0",
+    "commit_sha": "fa158a33c32015ba89e0bc81e23e38678ca09824",
+    "msi_sha256": "6795e48baee6554bd25886a5c4e91b0bb867da5b51d295b5095bde0b54660b4a",
+    "msi_size_bytes": 32535026
+  },
+  "release": {
+    "tag": "v0.6.0-signed",
+    "msi_url": null,
+    "msi_filename": "Freefall-windows-x64.msi",
+    "msi_size_bytes": null,
+    "msi_sha256": null,
+    "msi_verified": false,
+    "downloaded_sha256": null,
+    "sha256_match": null,
+    "cert_cer_url": null,
+    "cert_pem_url": null,
+    "sums_url": null,
+    "workflow_run_url": null,
+    "blocker_reason": "gh auth status exited 1 (You are not logged into any GitHub hosts); Windows MSI build/sign workflow could not be dispatched from this environment."
+  },
+  "certificate": {
+    "subject": null,
+    "thumbprint_sha1": null,
+    "sha256_fingerprint": null,
+    "not_before": null,
+    "not_after": null,
+    "algorithm": "SHA256RSA (2048-bit)",
+    "public_cer_path": "public-cert/Freefall-v0.6.0-SelfSigned.cer",
+    "public_pem_path": "public-cert/Freefall-v0.6.0-SelfSigned.pem"
+  },
+  "signatures": {
+    "msi": {
+      "authenticode_status": "not_available",
+      "signer_subject": null,
+      "thumbprint": null,
+      "timestamped": false,
+      "get_authenticode_output": "",
+      "signtool_verify_exit": null,
+      "signtool_verify_output": ""
+    },
+    "client_exe": {
+      "signed": false,
+      "authenticode_status": "not_available",
+      "get_authenticode_output": "",
+      "signtool_verify_exit": null,
+      "signtool_verify_output": ""
+    }
+  },
+  "content_diff": {
+    "status": "not_available",
+    "total_files": 2634,
+    "added_files": [],
+    "removed_files": [],
+    "modified_files": [],
+    "extracted_files": []
+  },
+  "scans": [
+    {
+      "tool": "Microsoft Defender",
+      "status": "not_available",
+      "engine_version": null,
+      "summary": "MpCmdRun.exe requires a Windows runner; workflow blocked on GitHub auth.",
+      "reason": "Linux environment without MpCmdRun.exe; Windows Actions runner not dispatched (blocked_no_gh_auth).",
+      "raw_output": "",
+      "lookup_url": null
+    },
+    {
+      "tool": "ClamAV",
+      "status": "not_available",
+      "engine_version": null,
+      "summary": "clamscan is not installed in this environment.",
+      "reason": "clamscan binary not found on PATH in this Linux environment.",
+      "raw_output": "",
+      "lookup_url": null
+    },
+    {
+      "tool": "VirusTotal",
+      "status": "not_available",
+      "engine_version": null,
+      "summary": "VT_API_KEY is not set; no VirusTotal API request was made",
+      "reason": "VT_API_KEY is not set; no VirusTotal API request was made",
+      "raw_output": "",
+      "lookup_url": "https://www.virustotal.com/gui/file/6795e48baee6554bd25886a5c4e91b0bb867da5b51d295b5095bde0b54660b4a"
+    }
+  ],
+  "secret_hygiene": {
+    "status": "pass",
+    "files_scanned": 26,
+    "violations": [],
+    "symlinks": []
+  }
+}
