@@ -87,8 +87,21 @@ jobs:
         if: steps.precheck.outputs.should_run == 'true'
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
           New-Item -ItemType Directory -Force -Path out | Out-Null
-          & ./scripts/build-and-sign-msi.ps1 -UpstreamDir upstream-freefall -OutDir out -Version 0.6.0
+          Start-Transcript -Path out/build-step.log -Force | Out-Null
+          try {
+            & ./scripts/build-and-sign-msi.ps1 -UpstreamDir upstream-freefall -OutDir out -Version 0.6.0
+            if ($LASTEXITCODE -ne $null -and $LASTEXITCODE -ne 0) { throw "build-and-sign-msi.ps1 exited $LASTEXITCODE" }
+          } catch {
+            try { Stop-Transcript | Out-Null } catch {}
+            $tail = ''
+            if (Test-Path out/build-step.log) { $tail = (Get-Content out/build-step.log -Tail 80 -Raw) }
+            $enc = ($tail + "`n" + ($_ | Out-String)) -replace '%','%25' -replace "`r?`n",'%0A'
+            if ($enc.Length -gt 30000) { $enc = $enc.Substring($enc.Length - 30000) }
+            Write-Host "::error title=BuildAndSignMSI::$enc"
+            throw
+          }
 
       - name: Verify Authenticode signature and run Defender scan
         if: steps.precheck.outputs.should_run == 'true'
